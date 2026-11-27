@@ -42,8 +42,10 @@ class ArtifactStore(Protocol):
 
 
 class MemoryArtifactStore:
-    def __init__(self) -> None:
+    def __init__(self, *, max_resident_bytes: int | None = None) -> None:
         self._data: dict[str, bytes] = {}
+        self._resident_bytes = 0
+        self._max_resident_bytes = max_resident_bytes
 
     def add_source(self, data: bytes, *, config: Config) -> SourceInput:
         if len(data) > config.limits.max_input_bytes:
@@ -56,7 +58,7 @@ class MemoryArtifactStore:
             sha256=digest,
             size_bytes=len(data),
         )
-        self._data[ref.key] = data
+        self.publish({ref: data})
         return SourceInput(artifact=ref, declared_format=format_)
 
     def add_file(self, path: Path, *, config: Config) -> SourceInput:
@@ -84,7 +86,23 @@ class MemoryArtifactStore:
     def publish(self, artifacts: Mapping[ArtifactRef, bytes]) -> None:
         if not all(ref.verifies(data) for ref, data in artifacts.items()):
             raise ingestion_error(ErrorCode.INTERNAL_ERROR)
-        self._data.update((ref.key, data) for ref, data in artifacts.items())
+        updates = {ref.key: data for ref, data in artifacts.items()}
+        size = self._resident_bytes + sum(
+            len(data) - len(self._data.get(key, b"")) for key, data in updates.items()
+        )
+        if self._max_resident_bytes is not None and size > self._max_resident_bytes:
+            raise ingestion_error(ErrorCode.LIMIT_EXCEEDED)
+        self._data.update(updates)
+        self._resident_bytes = size
+
+    def fork(self, *, max_resident_bytes: int) -> "MemoryArtifactStore":
+        """Give a processor its own artifact index over immutable input bytes."""
+        if self._resident_bytes > max_resident_bytes:
+            raise ingestion_error(ErrorCode.LIMIT_EXCEEDED)
+        child = MemoryArtifactStore(max_resident_bytes=max_resident_bytes)
+        child._data = self._data.copy()
+        child._resident_bytes = self._resident_bytes
+        return child
 
 
 class IngestionParser:

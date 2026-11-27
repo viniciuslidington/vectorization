@@ -14,12 +14,12 @@ jobs:
         with:
           version: "0.12.5"
       - run: uv python install
-      - run: uv sync --locked --extra ingestion --extra detection --extra isolation --extra extraction
+      - run: uv sync --locked --all-extras
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked --extra ingestion --extra detection --extra isolation --extra extraction mypy src
+      - run: uv run --locked --all-extras mypy src
       - run: uv run --locked python scripts/generate_foundation_fixtures.py --check
-      - run: uv run --locked --extra ingestion --extra detection --extra isolation --extra extraction pytest
+      - run: uv run --locked --all-extras pytest
       - run: uv build --wheel --out-dir dist
       - run: |
           uv venv --python 3.12 "$RUNNER_TEMP/m00-wheel"
@@ -27,3 +27,21 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/m00-wheel/bin/python" -r "$RUNNER_TEMP/m00-runtime.txt"
           uv pip install --no-deps --python "$RUNNER_TEMP/m00-wheel/bin/python" dist/*.whl
           "$RUNNER_TEMP/m00-wheel/bin/python" -c 'from logo_vectorization.core import Manifest; from logo_vectorization.schemas import schema_path; assert schema_path("contracts").is_file()'
+
+  product-editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.5"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --locked --all-extras
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run build
+      - run: npm --prefix frontend exec -- playwright install --with-deps chromium
+      - run: npm --prefix frontend test

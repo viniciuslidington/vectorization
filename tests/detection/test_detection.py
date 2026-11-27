@@ -253,10 +253,21 @@ def test_det03_external_component_inventory_has_same_result():
         page.model_dump(exclude={"components", "inventory_ref"})
         | {"inventory_ref": ref}
     )
+    detector = BaselineDetector(artifacts)
     assert (
-        BaselineDetector(artifacts).detect_logos(reference_page, resolve_config())
+        detector.detect_logos(
+            reference_page, resolve_config({"limits.max_input_bytes": 1})
+        )
         == expected
     )
+    limited = detector.detect_logos(
+        reference_page,
+        resolve_config(
+            {"limits.max_decompressed_bytes_per_document": len(content) - 1}
+        ),
+    )
+    assert limited.status == DetectionStatus.FAILED
+    assert limited.issues[0].code == ErrorCode.LIMIT_EXCEEDED
 
 
 def test_det04_large_image_with_native_marks_is_reviewed_as_composition():

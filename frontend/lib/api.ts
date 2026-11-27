@@ -1,0 +1,90 @@
+export type Box = [number, number, number, number];
+export type Background = "preserve" | "transparent" | "needs_review";
+export type Region = {
+  id: string;
+  page_index: number;
+  bbox: Box;
+  origin_ids: string[];
+  enabled: boolean;
+  background: Background;
+};
+export type Selection = { revision: number; actor: string | null; regions: Region[] };
+export type PageView = {
+  index: number;
+  width: number;
+  height: number;
+  preview_url: string | null;
+  strategies: { origin_id: string; route: string }[];
+  detection: { instances: { id: string; bbox: Box; status: string }[] };
+};
+export type DocumentView = {
+  id: string;
+  source_format: string;
+  pages: PageView[];
+  candidate_count: number;
+  selection: Selection;
+};
+export type JobStatus = "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
+type Issue = { code: string; message: string };
+export type Result = {
+  region_id: string;
+  asset_url: string | null;
+  outcome: {
+    status: string;
+    asset: { strategy: string; view_box: Box } | null;
+    issues: Issue[];
+    report: { status: string; issues: Issue[]; critical_failures: Issue[] } | null;
+  };
+};
+export type Job = {
+  id: string;
+  document_id: string;
+  selection_revision: number;
+  status: JobStatus;
+  total: number;
+  finished: number;
+  regions: Result[];
+  bundle_url: string | null;
+  issue: Issue | null;
+};
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+export async function request(path: string, token?: string, options: RequestInit = {}): Promise<Response> {
+  const endpoint = new URL(path, window.location.origin);
+  if (endpoint.origin !== window.location.origin || !endpoint.pathname.startsWith("/v1/")) {
+    throw new Error("Endereço de operação inválido.");
+  }
+  const headers = new Headers(options.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(endpoint, { ...options, headers, cache: "no-store", redirect: "error" });
+  if (response.ok) return response;
+  const payload = await response.json().catch(() => null);
+  const code = payload?.error?.code ?? "REQUEST_FAILED";
+  const messages: Record<string, string> = {
+    UNAUTHORIZED: "A sessão expirou. Encerre a sessão local e envie o arquivo novamente.",
+    REVISION_CONFLICT: "A seleção mudou. Reabra o documento antes de enviar outros ajustes.",
+    LIMIT_EXCEEDED: "O arquivo ou a operação excedeu o limite local.",
+    UNSUPPORTED_FEATURE: "O arquivo contém um formato ou recurso incompatível.",
+    INVALID_INPUT: "O arquivo enviado é inválido.",
+    INVALID_SELECTION: "A seleção não corresponde às regiões detectadas.",
+    CAPACITY: "A capacidade local está ocupada. Aguarde ou remova um resultado anterior.",
+  };
+  throw new ApiError(response.status, code, messages[code] ?? "Não foi possível concluir a operação.");
+}
+
+export async function json<T>(path: string, token?: string, options?: RequestInit): Promise<T> {
+  return (await request(path, token, options)).json() as Promise<T>;
+}
+
+export function body(data: unknown, method: "POST" | "PUT"): RequestInit {
+  return { method, body: JSON.stringify(data), headers: { "Content-Type": "application/json" } };
+}
+
+export function isActive(status?: JobStatus) {
+  return status === "queued" || status === "running";
+}

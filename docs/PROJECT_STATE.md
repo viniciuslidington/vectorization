@@ -1,21 +1,24 @@
 # Project state
 
-This file records the current implementation and verified handoff evidence. See the linked module contracts for acceptance details.
+This file records the current implementation and verified handoff evidence. See the linked module contracts and the [local acceptance audit](local-acceptance.md) for verification details.
 
 | Target | State | Gate / next action |
 |---|---|---|
 | M00 | implemented and verified locally | [v1 contracts](foundation/contracts-v1.md) at `6365489`. Hosted CI evidence pending. |
 | M01 | implemented and verified locally | [Ingestion handoff](ingestion.md) at `7b3ff8f`. The private input parsed locally during M02 verification. Hosted CI evidence pending. |
 | M02 | implemented and verified locally | [Detection handoff](detection.md) at `9369548`. Four complete candidates on the private reference. Hosted CI evidence pending. |
-| M03 | implemented and verified locally | [Isolation handoff](isolation.md). Private reference routed to native extraction. Hosted CI evidence pending. |
-| M04 | implemented and verified locally | [Native extraction handoff](extraction.md). Four private SVG candidates and independent render comparison. Hosted CI evidence pending. |
-| M05 | planned | Consumes M03 raster isolation. See the specification index. |
-| M07 | planned | Start after M00; parallel benchmark work |
-| M08 | planned | Integrate and validate baseline |
-| M06/M09/M10 | planned | Optional evolution; do not block baseline |
+| M03 | implemented and verified locally | [Isolation handoff](isolation.md) at `909d028`. Private reference routed to native extraction. Hosted CI evidence pending. |
+| M04 | implemented and verified locally | [Native extraction handoff](extraction.md) at `909d028`. Four private SVG candidates and independent render comparison. Hosted CI evidence pending. |
+| M05 | implemented and verified locally | [Raster tracing handoff](tracing.md). Hosted CI evidence pending. |
+| M06 | implemented and verified locally | [Optional refinement](geometry.md). M07 verified a separate pixel-grid subset. Hosted CI evidence pending. |
+| M07 | implemented and verified locally | [Quality evaluation](evaluation.md). Held-out simple-layout gate passed using the frozen provisional thresholds. |
+| M08 | implemented and verified locally | [Local CLI and export](pipeline.md). Synthetic and authorized private PDF baselines passed. Hosted CI evidence pending. |
+| M09 | research complete locally | [Difficult-layout experiments](difficult-layouts.md). Detector, mask, OCR and differentiable reconstruction arms were measured. The tested optional arms stay outside the default pipeline. |
+| M10 | implemented and verified locally | [Local editor and API](product-api.md). Browser acceptance passed on synthetic inputs. Hosted CI and production security/load review are pending. |
+| SPEC-11 | local controls implemented | [Security verification](security.md) and [ADR-006](adr/ADR-006-local-worker-security.md). The focused sandbox and ingestion limits passed in an x86-64 Linux guest. Hosted CI and deployment review remain open. |
 
 ## Evidence available
-Visual inspection: four distinct logos in tennis.pdf. Parser inspection: one page, dimensions 17007.873 x 4251.968 pt, rotation 0, 252 drawing records, zero reported displayed raster images, no extractable text. No validated standalone SVG exports, trained models or benchmark results yet. Original PDF excluded from deliverable. Prior grouping is preliminary and must be reproduced by agents under tests.
+Visual inspection: four distinct logos in tennis.pdf. Parser inspection: one page, dimensions 17007.873 x 4251.968 pt, rotation 0, 252 drawing records, zero reported displayed raster images, no extractable text. The following handoffs record the subsequent extraction and synthetic benchmark results. The original PDF and its outputs remain local.
 
 ## M00 handoff
 
@@ -46,6 +49,132 @@ The private PDF produced four non-overlapping isolation regions routed to `nativ
 2026-11-27. Local implementation based on `9369548` and the local M03 handoff. The macOS ARM64 run on Python 3.12.14 passed 132 tests, including 11 extraction checks. The installed wheel exported a selected PDF path as SVG in a fresh environment. Tests cover selected versus neighboring paint, opacity, dashes, clipped even-odd geometry, rotation, nested Forms, nonuniform transforms, authorized font outlines and rejected resources. The v1 wire schema stays compatible.
 
 The private reference yielded four standalone editable SVG candidates, both with the original backdrop and with the separately selected backdrop omitted. The unchanged backdrop comparison used PyMuPDF 1.28.2 for the PDF, resvg-py 0.5.0 for SVG and matched canvases with a 960 px longest edge. Mean RGB block SSIM ranged from 0.99750 to 0.99944 and foreground IoU proxy from 0.99775 to 0.99989. The metrics are local diagnostic evidence. Broader quality approval belongs to M07/M08. The private PDF and outputs remain local. See the [extraction guide](extraction.md) and [M04 task](../tasks/M04-native-extraction.md).
+
+## M05 handoff
+
+2026-11-27. Local implementation based on `909d028`. The macOS ARM64 run on Python 3.12.14 passed 140 tests, including eight raster tracing checks. Ruff, mypy, lock and foundation fixture checks passed. A wheel installed with locked runtime dependencies traced a synthetic mark in a fresh environment. The v1 wire schema stays compatible.
+
+The local flat-color demonstration reproduced its transparent PNG crop exactly at original resolution using VTracer 0.6.15 and an independent resvg render. The reported RGB block SSIM and foreground IoU were both 1.00, and exact matching opaque colors give Delta E00 of zero. The candidate contained three editable paths and 1246 path commands. One local trace including worker startup took about 134 ms. These are single-fixture results. The separately tested compressed JPEG used a bounded palette, and a gradient fixture produced a warning for review. M07 owns the broader quality gate. See the [tracing guide](tracing.md) and [M05 task](../tasks/M05-raster-tracing.md).
+
+## M06 handoff
+
+2026-11-27. Local implementation based on `909d028` and the local M05 work. The fixed geometric subset used original-resolution untagged sRGB crops and independent SVG renders. The ring went from 680 to 404 vertices at IoU 0.99828, the irregular polygon from 618 to 334 at IoU 0.99953, and the rounded shape with corners and a hole from 366 to 190 at IoU 0.99967. Aggregate count went from 1664 to 928 vertices, a 44.23% reduction. The already compact thin stroke and detached accent stayed at eight vertices and kept the original asset. These are local polygon vertex counts, pending M07's formal complexity and quality validation.
+
+The diagnostic retained the M05 asset beside each accepted refinement and recorded per-path fit decisions. Native outlines, unsupported or mismatched inputs, and candidates below the geometry guards keep the original vector. The v1 contract stays compatible. See the [refinement guide](geometry.md) and [M06 task](../tasks/M06-geometry.md).
+
+An independent agent review reproduced a four-pixel hole splitting despite near-perfect IoU, a UTF-16 declaration reaching the parser, a prior refined SVG being mistaken for the current result, and redundant store reads after deadline expiry. Targeted regression tests cover one-to-one raster topology, strict UTF-8 validation, per-result filenames and deadline checks between reads. The same reviewer confirmed the fixes and independently matched all 512 binary 3×3 masks against a reference for both connectivity modes. The full local suite passed 151 tests, including 11 geometry tests. Ruff, mypy, the dependency lock and the foundation fixture checks also passed.
+
+## M07 handoff
+
+2026-11-27. Local implementation based on `909d028` and the local M05/M06 work. M07 implements the v1 quality evaluator without a schema change. The synthetic native integration test passed using a PyMuPDF reference raster and a separately rendered M04 SVG. The locked macOS ARM64 run passed 178 tests including the evaluator, matching, native handoff and safety regressions. Ruff, mypy, the dependency lock and the foundation fixture drift checks passed.
+
+The development benchmark used seed 71 and produced 21 cases. A second run reproduced the case metrics and 110 artifacts byte-for-byte, excluding performance observations. The 11 reference controls matched their expected status. The two simple alpha sheets returned 4 of 4 instances, F1 1.00. Two JPEG sheets returned 5 of 6 instances with one false negative, F1 0.909. The ten traced variants yielded four passes, one review and five failures. All ten produced SVG candidates. On the fixed pixel-grid pair, retaining only quality-approved refinements reduced total normalized segments from 292 to 118 (59.6%). The refined chevron kept foreground IoU 1.00 and had SSIM 0.98395.
+
+The evaluation profile at 96 × 96 px measured an in-process warm median of about 354 ms including a fresh render worker on each evaluation (p95 about 412 ms). Two fresh-process identity trials had about 739 ms median wall time including startup and fixture loading. The benchmark runner reported a peak of about 100 MiB. Timings are local measurements. The benchmark used synthetic files exclusively.
+
+The independent review found six cases of incorrect approval, rejection or matching. The corrections have regression coverage and were independently rechecked. M08 should require passing results and provide a separately derived foreground mask for opaque crops. The subsequent integrator continuation authorized running the reserved set with the existing provisional policy. The 21 held-out cases used the same configuration and seed 71. All 11 controls matched expectations. Simple alpha sheets returned 4 of 4 instances and F1 1.00 against the 0.90 threshold. The exploratory JPEG sheets returned 4 matches, 2 false negatives, 1 false positive and 1 merge (F1 0.727). Of the 10 traced variants, four passed, two required review and four failed. The separate exploratory pixel-grid pair reduced 404 to 324 segments (19.8%). The JPEG and held-out refinement observations remain in the report, with the fixed development refinement evidence recorded above. See the [evaluation guide](evaluation.md) and [M07 task](../tasks/M07-quality.md).
+
+## M08 handoff
+
+The local `logo-vectorize` entry point supports JSON inspection and gated processing using the existing v1 contracts. It stages standalone SVGs, quality reports and a manifest in a new directory. It reserves the requested path exclusively and publishes the manifest after the artifacts. The adapter preflight validates config before access to source data. A failed candidate, including an unreadable store artifact at export, leaves independent approved outputs available. Optional refinement evaluates one alternative. Unsupported hybrids and omitted PDF backgrounds pending a matching independent reference stay in review.
+
+The synthetic four-logo PDF returned four approved standalone SVGs with foreground IoU 1.00 and SSIM 0.99972–0.99975. A transparent ring PNG returned one approved traced SVG with IoU and SSIM 1.00 and median Delta E00 zero. The locally authorized private PDF produced four approved standalone SVGs using the original PDF region as a proxy. Foreground IoU was 0.99753–0.99988 and SSIM was 0.99824–0.99953, with matching topology in all four reports. The private source and output remain local.
+
+The locked local suite passed 192 tests. Ruff, mypy, the lock, the foundation fixture check and wheel contents passed verification. The independent reviewer rechecked configuration validation, per-asset export recovery, refinement selection and deadlines. A fresh private rerun reproduced its manifest and all eight delivered artifacts byte-for-byte. The [pipeline guide](pipeline.md) records the CLI, exit codes and output rules. The [M08 task](../tasks/M08-integration.md) maps integration coverage to the spec. Hosted CI and deployment-security verification remain open.
+
+## M09 research handoff
+
+2026-11-27. The annotated hard-layout benchmark contains 72 original synthetic sheets across identity-disjoint development and held-out splits. The local comparison used seed 97, the existing M08 ingestion and M02 detector, and the same source per method. The CPU experiment fits a plane from the opaque border and substitutes a foreground alpha preview during its benchmark trial. Repeated development output matched independently across 183 artifacts after excluding performance values.
+
+Development hard-set F1 rose from 0.571 to 0.730. On held-out sheets it rose from 0.595 to 0.739 (+14.4 percentage points), and simple-control F1 stayed 1.00. The held-out hard set moved from 36 matches, 4 false positives and 45 misses to 51 matches, 6 false positives and 30 misses. Planar texture without compression moved from zero to nine confirmed matches. Textured JPEG produced six additional matches and one additional merge. Close spacing, overlap and nonplanar texture had the same outcomes under both methods. The held-out empty interior-shadow controls exposed one new false positive, and development exposed two.
+
+Held-out hard-case p95 rose from 3.29 ms to 6.31 ms after shared ingestion. Peak combined runner RSS was about 112 MiB on macOS ARM64. Running the experiment involved zero model or service fees. The data cover synthetic variants of one generator, and the JPEG variants also change the layout. The experiment meets the numeric F1 screen and remains benchmark-only due to the confirmed false positives and merge. The [benchmark guide](difficult-layouts.md) and [M09 task](../tasks/M09-difficult-layouts.md) capture the protocol and open research criteria.
+
+The independent reviewer verified the split, matching and reproducibility, and confirmed the correction that makes activation status reflect per-page false positives separately from the F1 screen. The locked local suite passed 199 tests, including seven M09 tests. Model comparison, differentiable reconstruction and their license and resource assessment remain open.
+
+### Boundary evidence follow-up
+
+The second M09 round compared the original preview, the first plane mask, a boundary-supported mask and a tighter high-contrast mask. The first-round held-out sheets became a 36-page regression set. Source digests, annotations and categorical results for the two original methods matched the first-round report. The regression JPEG that previously merged two marks returned four confirmed detections with boundary evidence. On the textured JPEG class the count moved from six to eight matches, with the additional merge removed. The boundary mask also eliminated the known blank-shadow false positive.
+
+The fresh validation set used 51 pages from three new identity families, including 45 hard pages. The boundary arm yielded F1 0.847, up from 0.443 for the baseline and 0.756 for the plane mask, and matched all 18 simple instances. Empty shadow controls produced five false positives with the plane mask and zero with boundary evidence. Confirmed merges were 3 for the baseline, 4 for the plane mask and 3 with boundary evidence. On the hard cases, the first validation run measured p95 of 2.78 ms for the baseline, 6.65 ms for the plane mask and 10.76 ms for boundary evidence. Combined runner peak RSS was about 116 MiB.
+
+The tightened-mask arm delivered F1 0.591 with 85 false positives and five confirmed splits. Weak and mixed ink accounted for 82 of its false positives. The split check was added to the recommendation after observing this fragmentation. The candidate algorithms and F1 thresholds stayed fixed. The boundary-supported arm remains a candidate for additional validation. The tightened-mask arm was declined. Recovery on authored raster sheets does not establish performance on real brand artwork.
+
+The independent reviewer verified reproducibility and reproduced a separate failure in which a weak mark disappeared beside a strong mark. A component without a core now keeps its full edge-supported mask, with a regression test confirmed by the reviewer. The locked local suite passed 205 tests, including 13 M09 checks. The [benchmark guide](difficult-layouts.md) records the comparison and report semantics.
+
+### Transfer to independently authored SVG composites
+
+The third M09 round used 36 sheets based on nine original SVG marks in three distinct layouts. The generator renders transformed SVGs to three raster sizes, then composites them with flat backgrounds, chromatic ramps, shadows or distractors. PNG/JPEG pairs use identical pre-encoding pixels and mask annotations. The format-2 report records both source and pre-encoding digests. The original 36-case regression set kept its source hashes and annotations.
+
+On the 30 hard transfer sheets, confirmed detections increased from 0 of 72 with the standard detector to 5 with the plane mask and 22 with boundary evidence. Hard F1 was 0.000, 0.128 and 0.463 respectively. All three arms scored 0.714 on the six simple controls, confirming 10 of 18 marks. Boundary evidence produced zero confirmed detections on six blank controls, all of which remained in review. On one positive page with a dark paper swatch, it merged all three marks into one confirmed candidate. The recommendation for this corpus is to keep the boundary method outside the production pipeline.
+
+At normal resolution and across three PNG/JPEG pairs, boundary F1 declined from 0.615 to 0.364 after JPEG encoding. The three half-size pairs scored 0.364 in both formats. Hard-case stage p95 after shared ingestion was 5.80 ms for the baseline and 38.88 ms for boundary evidence. Combined peak runner RSS was about 187 MiB on macOS ARM64. These are measurements on synthetic compositions from three layouts.
+
+The independent review confirmed that mask geometry comes from the transformed render and that encoding pairs share source pixels and annotations. The pair report now rejects any missing counterpart. A separate replay matched the 36 transfer reports and 174 binary artifacts, excluding performance observations, and confirmed unchanged reports for the 36 historical regression cases. The locked local suite passed 210 tests, including 18 M09 checks. The [transfer protocol](difficult-layouts.md#transfer-to-a-second-synthetic-generator) describes the corpus and pairing.
+
+### Ambiguous attachment review
+
+The boundary-masked swatch case contained a separate compact component of 94 × 97 px and a dominant component of 280 × 217 px. M02 interpreted the 15% bounding-area ratio and 42 px gap as a strong attachment. The experimental guard sends compact, clearly separated components attached to a substantially larger component to review. It keeps candidate geometry and ownership evidence and exports the exact review-mask bytes and raster transform.
+
+Across 36 transfer pages the guard kept 22 hard matches and 10 simple matches. The one confirmed merge became one candidate in review, and hard-set F1 changed from 0.4632 to 0.4681. The 51 earlier validation pages kept 91 hard and 18 simple matches, with three confirmed merges under both methods. The 36 older regression pages also kept their metrics. This establishes that the targeted case can be intercepted and that the examined corpora retained their confirmed true matches. The known merged candidate remains intact for review.
+
+The review confirmed the original M02 grouping relation and the preservation of IDs and unaffected confirmations. A separate reviewer run verified the exported 416 × 217 PNG digest and its affine mapping to the candidate box. The locked local suite passed 215 tests, including five direct attachment checks. The guard is specific to detached components with asymmetric size and separation. The [experimental protocol](difficult-layouts.md#review-for-ambiguous-attachments) records its scope.
+
+### Local inspection
+
+The local M09 inspection CLI accepts PNG, JPEG and WebP. It runs the baseline, the boundary filter and attachment review through the same method runner as the benchmark. It publishes a three-panel overlay, typed detection results, the original preview, any applied foreground preview and the exact masks for candidates moved to review. Sources and diagnostics stay local. The JSON is published last in a new output directory.
+
+On the known synthetic swatch, the baseline reported one candidate in review, the boundary filter confirmed the merged group and the guard kept its ID and box while sending it to review. The post-refactor transfer run reproduced all 36 categorical reports and 190 PNG artifacts. The independent reviewer verified EXIF orientation and resized overlay alignment, mask digests, and exclusive publication when two local runs chose the same output directory. The locked local suite passed 222 tests, including seven inspection checks. The [inspection guide](difficult-layouts.md#inspect-a-local-raster-file) documents supported inputs, output files and exit codes.
+
+### CPU model and OCR ablations
+
+The research runner measured 36 transfer sheets and 12 authored text controls with pinned Grounding DINO Tiny, SAM ViT-B and Tesseract. DINO matched 70 of 72 hard marks at box IoU 0.75. SAM increased the count to 71. Both arms produced seven predictions on six blank pages. DINO on its own and fused with the classical candidates stay outside the default pipeline. On 70 matched DINO boxes, SAM increased mean mask IoU from 0.474 to 0.914 relative to a filled rectangle. On 20 matched guarded classical regions, the existing masks averaged 0.957 IoU and SAM averaged 0.945. Tesseract recognized the synthetic text but its addition to confirmed classical regions changed no detection outcomes. The supported geometry attached all three intentional taglines and three identical distractor captions when given an oracle symbol region.
+
+DINO p95 was 793 ms, SAM image encoder p95 was 1,940 ms, and OCR p95 was 112 ms on hard pages after ingestion. The CPU runner peaked at 3,675 MiB RSS. Weights and processor artifacts were verified against immutable files and remained in ignored local storage. Inference used local files, with no image upload. The optional environment has advisory findings and remains separate from the runtime lock. The independent reviewer verified the SAM prompt coordinates and rechecked the per-page activation guard, white alpha compositing, model digests and alignment of classical masks. All 36 synthetic pages matched across two white-composited runs for detection and model mask observations. The locked development suite passed 257 tests including 11 new research checks. The [benchmark report](../benchmarks/m09/evidence/model-transfer-71.json) and [ADR-007](adr/ADR-007-advanced-detection-research.md) record the conditions and decision.
+
+### CPU differentiable reconstruction
+
+DiffVG fit the four M07 low-resolution and four JPEG degraded cases in two modes. The workers received staged copies of the hashed source pixels and baseline SVG only. The parent evaluated results independently with the fixed M07 references. Three low-resolution cases produced two experimental SVGs each. Five variants improved numerical metrics while retaining the tracing palette-review warning, and the remaining variant failed the required metrics. The locked suite passed 260 tests, including three reconstruction guards. The JPEG fits preferred the initial geometry and the original paint graphs included paths outside the topology guard. Across all 16 trials, the selected SHA-256 remained the baseline. An independent rerun matched the six experimental SVG hashes, iterations and their quality reports. The per-case p95 was 2,070 ms and 3,887 ms for low resolution and JPEG, and peak worker RSS was 366 MiB. The [machine-readable evidence](../benchmarks/m09/evidence/diffvg-reconstruction-71.json) and [ADR-008](adr/ADR-008-differentiable-reconstruction-research.md) record the no-go decision for activation.
+
+## M10 handoff
+
+The local FastAPI service publishes the v1 workspace and inspection contract. It issues expiring capabilities, bounds uploads and artifact memory, and uses the unchanged production ingestion and detection path for preview. A synthetic four-logo PDF returned four native extraction suggestions and an authenticated PNG from the live loopback launcher. The revision API recorded split, merge, selection state, background and the actor workspace while retaining the original detections. Concurrent edits with the same revision returned one success and one revision conflict.
+
+The independent review verified the OpenAPI request schema and sanitized responses, workspace isolation, revocation during an upload, and preservation of detector budget errors. The launcher serves machine-readable OpenAPI locally without external documentation assets. The locked suite passed 231 tests, including nine product checks. Ruff, mypy, the lock and foundation fixture checks passed. The [M10 task](../tasks/M10-product.md) tracks product acceptance.
+
+### Processing and delivery
+
+The M10 job API snapshots a versioned selection and uses the same isolation, reconstruction and evaluation gates as M08. The four-logo synthetic PDF produced exactly two approved standalone SVGs when two regions were enabled. A vector merge retained paint from its named origins. A bisected native outline required review while its independent sibling was approved and downloadable. An expanded opaque raster crop retained its fully enclosed foreground mask and passed quality evaluation.
+
+The queue supports polling, cancellation and idempotency. Cancelling or deleting a queued job removes it from the bounded queue immediately. An in-flight engine stage can reach its next safe boundary. Assets are available to the owning workspace only after approval, and workspace or document removal withdraws job access. The ZIP includes the edited selection, per-region outcomes, effective configuration digests and hashes for its approved SVG files. The independent review rechecked queued cancellation, raster mask preservation and effective config digests. The locked suite passed 238 tests, including 16 product tests. A live loopback run downloaded two approved SVGs from its ZIP bundle and verified the manifest entry. The [job contract](product-api.md#processing-and-delivery-contract) records the API.
+
+### Browser acceptance
+
+The optional Next.js static export runs on the FastAPI loopback origin. Its editor handles uploads, page navigation, revisioned region editing, selection, per-region job outcomes, and individual or ZIP downloads. Comparison displays the original selected area beside an approved SVG, on a light, dark or checkerboard surface. The capability stays in tab memory. The optional static mount exposes the entry and generated build assets only.
+
+Five Playwright scenarios passed in local Google Chrome using the production build. The four-logo fixture yielded two standalone SVGs for the edited selection. The first individual download matched the bundled SVG byte-for-byte. The ZIP contained the selected region IDs and both verified file hashes. A bisected candidate required review while its sibling remained approved. Another workspace was denied access to the document, job, bundle and approved SVG. A mislabeled active document was denied, and a subsequent valid upload succeeded. The independent review covered native file picking, page changes during a save, the narrow viewport, and reuse of a revoked preview URL during rapid navigation. The reviewer reran all five browser cases and verified error and recovery after an injected 503 for both the preview and SVG comparison. The frontend runtime dependency audit reported zero advisories. The local Python suite passed 239 tests including 17 product tests. TypeScript, the static build, Ruff, mypy, the lock and the foundation fixture check passed. The browser workflow and commands are in the [local product guide](product-api.md#browser-editor).
+
+## SPEC-11 handoff
+
+The six native worker entry points now apply their operating-system policy before loading decoder or renderer modules. The subprocess probe passed on macOS ARM64 and Linux ARM64. It verified that a worker can use its standard streams while being denied a read outside the trusted runtime, a write, execution of a child program, and loopback TCP and UDP. Linux testing used kernel 6.12.76 with Landlock ABI 6 and libseccomp 2.5.4. A kernel feature probe in the x86-64 compatibility environment returned ENOSYS for Landlock. The compatibility environment could not apply a seccomp policy. The later full-system guest run verified the x86-64 worker kernel boundary.
+
+The Linux checks exposed a pre-existing reference-renderer startup failure. Importing the pipeline loaded the numerical evaluator and its native pools before the reference worker applied the address-space cap. Delaying those imports to construction of the processing pipeline restored approved native SVG delivery for the four-logo Linux fixture. The independent reviewer confirmed the bootstrap order and passed the sandbox, integration and API tests on macOS. The installed wheel exported an approved SVG from a synthetic transparent raster in a fresh environment. The final suite passed 246 Python tests on macOS ARM64 and 246 in an ARM64 Linux container without external networking. Five M10 Chrome scenarios passed again with the new worker policy. Ruff, mypy, the dependency lock and fixture checks passed.
+
+Expanded quality tests cover malformed XML, scripts, events, foreign objects and external CSS and paint references. The [security guide](security.md) maps these checks to SEC-01–04. The [license inventory](adr/ADR-006-local-worker-security.md#dependency-and-artifact-terms) records the local dependency choices and distribution considerations. Runtime package advisory checks reported no known Python or npm findings at the time of this run. The subsequent complete x86-64 guest kernel test passed nine focused cases including filesystem, socket, execution and resource-limit checks. Hosted CI and deployment-specific security, resource and licensing review remain open.
+
+## Final local acceptance
+
+The final tree passed 260 Python tests on macOS ARM64 and 260 in an offline Linux ARM64 container. A full-system QEMU x86-64 Debian guest running Linux 6.12.118, Landlock ABI 6 and libseccomp 2.6.0 passed the nine focused security and ingestion-limit cases. That guest validates the kernel ABI used by the worker. Hosted CI and physical x86-64 performance are separate checks. The Chrome production build passed five browser scenarios. The dependency lock, fixture drift check, Ruff, mypy and TypeScript passed.
+
+The authorized PDF generated four approved standalone SVGs. File digests matched the manifest, topology matched on all four, and the proxy visual metrics repeated the previously recorded values. A new M07 held-out run matched all 21 prior reports and case artifacts, excluding timings. All 11 reference controls met their intended status and the two simple pages matched all four logos. The two-preset comparison completed 12 paired inputs without changing the default. See the [specification acceptance matrix](local-acceptance.md) for requirement mapping and local test commands.
+
+## Review follow-up
+
+The tracing diagnostic now requires a regular input file and a fresh destination directory. It shares the CLI's staged publication and writes its JSON completion marker last. The original-input limit applies to submitted files. SVGs, preview rasters and inventories use their own derived-artifact caps within the existing v1 configuration. Regression checks cover the filename collision, a named pipe, a valid input whose approved SVG is larger than the input limit, and rejection of an original above that limit.
+
+The editor validates and saves pending bounds when the user saves or processes. It announces the 64-region limit before submission and preserves the keyboard path through upload, region editing and comparison. The comparison brings the visible crop into view and preserves contrast while loading on a dark background. The editor uses Geist typography on the named type scale and Phosphor icons.
+
+The independent reviews verified collision handling, concurrent publication and rollback, and mobile focus and selection. The complete local suite passed 264 Python tests and seven Chrome scenarios. TypeScript, the production build, Ruff, mypy, the lock and fixture drift checks passed.
 
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.

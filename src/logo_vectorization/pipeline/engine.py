@@ -1,0 +1,294 @@
+"""Coordinate the v1 adapters with document and instance deadlines."""
+
+from collections.abc import Callable
+from time import monotonic
+from typing import Protocol
+
+from ..core import (
+    BBox,
+    Config,
+    DetectionResult,
+    DetectionStatus,
+    Document,
+    ErrorCode,
+    EvaluationReference,
+    InstanceOutcome,
+    InstanceStatus,
+    IsolatedLogo,
+    Issue,
+    LogoInstance,
+    Page,
+    ProcessingStatus,
+    QualityReport,
+    QualityStatus,
+    Route,
+    RunResult,
+    RunSummary,
+    Scope,
+    Severity,
+    SourceInput,
+    Stage,
+    StageError,
+    VectorAsset,
+)
+from ..core.interfaces import (
+    AssetRefiner,
+    DocumentParser,
+    LogoDetector,
+    QualityEvaluator,
+    RasterTracer,
+    VectorExtractor,
+)
+
+
+class PeerAwareIsolator(Protocol):
+    def isolate_logo(
+        self,
+        page: Page,
+        logo: LogoInstance,
+        config: Config,
+        *,
+        peers: tuple[BBox, ...] | None = None,
+    ) -> IsolatedLogo: ...
+
+
+type ReferenceBuilder = Callable[
+    [Page, IsolatedLogo, VectorAsset, Config], EvaluationReference
+]
+
+
+def _budget(
+    config: Config, deadline: float, instance_deadline: float | None = None
+) -> Config:
+    now = monotonic()
+    document = deadline - now
+    instance = min(config.limits.max_instance_seconds, document)
+    if instance_deadline is not None:
+        instance = min(instance, instance_deadline - now)
+    if document <= 0 or instance <= 0:
+        raise StageError(
+            Issue.create(ErrorCode.TIMEOUT, Scope.DOCUMENT, Stage.PIPELINE)
+        )
+    return config.model_copy(
+        update={
+            "limits": config.limits.model_copy(
+                update={
+                    "max_document_seconds": document,
+                    "max_instance_seconds": instance,
+                }
+            )
+        }
+    )
+
+
+def _rank(report: QualityReport) -> tuple[float, float, float, float]:
+    measures = {metric.name: metric.value for metric in report.metrics}
+    ssim = measures.get("ssim")
+    iou = measures.get("foreground_iou")
+    color = measures.get("delta_e00_p50")
+    segments = measures.get("normalized_segments")
+    return (
+        ssim if ssim is not None else -1,
+        iou if iou is not None else -1,
+        -color if color is not None else -float("inf"),
+        -segments if segments is not None else -float("inf"),
+    )
+
+
+class Pipeline:
+    def __init__(
+        self,
+        parser: DocumentParser,
+        detector: LogoDetector,
+        isolator: PeerAwareIsolator,
+        extractor: VectorExtractor,
+        tracer: RasterTracer,
+        reference: ReferenceBuilder,
+        evaluator: QualityEvaluator,
+        refiner: AssetRefiner | None = None,
+    ) -> None:
+        self._parser = parser
+        self._detector = detector
+        self._isolator = isolator
+        self._extractor = extractor
+        self._tracer = tracer
+        self._reference = reference
+        self._evaluator = evaluator
+        self._refiner = refiner
+
+    def inspect(
+        self, source: SourceInput, config: Config
+    ) -> tuple[Document, tuple[DetectionResult, ...]]:
+        return self._inspect(
+            source, config, monotonic() + config.limits.max_document_seconds
+        )
+
+    def _inspect(
+        self,
+        source: SourceInput,
+        config: Config,
+        deadline: float,
+    ) -> tuple[Document, tuple[DetectionResult, ...]]:
+        document = self._parser.parse_document(source, _budget(config, deadline))
+        results = []
+        for page in document.pages:
+            try:
+                result = self._detector.detect_logos(page, _budget(config, deadline))
+                _budget(config, deadline)
+            except StageError as error:
+                issue = Issue.create(
+                    error.issue.code, Scope.PAGE, Stage.DETECTION, page.id
+                )
+                status = (
+                    DetectionStatus.UNSUPPORTED
+                    if issue.code == ErrorCode.UNSUPPORTED_FEATURE
+                    else DetectionStatus.FAILED
+                )
+                result = DetectionResult(
+                    page_id=page.id, status=status, issues=(issue,)
+                )
+            except Exception:
+                issue = Issue.create(
+                    ErrorCode.INTERNAL_ERROR, Scope.PAGE, Stage.DETECTION, page.id
+                )
+                result = DetectionResult(
+                    page_id=page.id, status=DetectionStatus.FAILED, issues=(issue,)
+                )
+            results.append(result)
+        return document, tuple(results)
+
+    def process(
+        self, source: SourceInput, config: Config, *, refine: bool = False
+    ) -> RunResult:
+        deadline = monotonic() + config.limits.max_document_seconds
+        document, detections = self._inspect(source, config, deadline)
+        outcomes = tuple(
+            self._process_logo(page, logo, detection, config, deadline, refine)
+            for page, detection in zip(document.pages, detections, strict=True)
+            for logo in detection.instances
+        )
+        return RunResult(
+            document=document,
+            detections=detections,
+            outcomes=outcomes,
+            summary=RunSummary.from_outcomes(detections, outcomes),
+        )
+
+    def _process_logo(
+        self,
+        page: Page,
+        logo: LogoInstance,
+        detection: DetectionResult,
+        config: Config,
+        deadline: float,
+        refine: bool,
+    ) -> InstanceOutcome:
+        return self.process_candidate(
+            page,
+            logo,
+            config,
+            deadline=deadline,
+            refine=refine,
+            peers=tuple(
+                other.bbox for other in detection.instances if other.id != logo.id
+            ),
+        )
+
+    def process_candidate(
+        self,
+        page: Page,
+        logo: LogoInstance,
+        config: Config,
+        *,
+        deadline: float,
+        refine: bool = False,
+        peers: tuple[BBox, ...] = (),
+    ) -> InstanceOutcome:
+        """Run the same isolation and quality stages on an already identified candidate."""
+        if logo.status == InstanceStatus.NEEDS_REVIEW:
+            return InstanceOutcome(
+                logo_id=logo.id,
+                status=ProcessingStatus.NEEDS_REVIEW,
+                issues=logo.issues,
+            )
+        instance_deadline = monotonic() + config.limits.max_instance_seconds
+        stage = Stage.ISOLATION
+        asset = None
+
+        def remaining() -> Config:
+            return _budget(config, deadline, instance_deadline)
+
+        try:
+            isolated = self._isolator.isolate_logo(
+                page,
+                logo,
+                remaining(),
+                peers=peers,
+            )
+            if isolated.route in {Route.NEEDS_REVIEW, Route.HYBRID}:
+                issues = isolated.issues or (
+                    Issue.create(
+                        ErrorCode.UNSUPPORTED_FEATURE,
+                        Scope.INSTANCE,
+                        stage,
+                        logo.id,
+                        severity=Severity.WARNING,
+                    ),
+                )
+                return InstanceOutcome(
+                    logo_id=logo.id, status=ProcessingStatus.NEEDS_REVIEW, issues=issues
+                )
+            if isolated.route == Route.NATIVE_EXTRACTION:
+                stage = Stage.EXTRACTION
+                asset = self._extractor.extract_vector(isolated, remaining())
+            else:
+                stage = Stage.TRACING
+                asset = self._tracer.trace_raster(isolated, remaining())
+            stage = Stage.EVALUATION
+            reference = self._reference(page, isolated, asset, remaining())
+            report = self._evaluator.evaluate(asset, reference, remaining())
+            remaining()
+            if (
+                refine
+                and isolated.route == Route.RASTER_TRACING
+                and self._refiner is not None
+            ):
+                try:
+                    candidate = self._refiner.refine(asset, reference, remaining())
+                    if candidate != asset:
+                        candidate_report = self._evaluator.evaluate(
+                            candidate, reference, remaining()
+                        )
+                        remaining()
+                        if candidate_report.status == QualityStatus.PASSED and (
+                            report.status != QualityStatus.PASSED
+                            or _rank(candidate_report) > _rank(report)
+                        ):
+                            asset, report = candidate, candidate_report
+                except Exception:
+                    pass
+            status = {
+                QualityStatus.PASSED: ProcessingStatus.APPROVED,
+                QualityStatus.NEEDS_REVIEW: ProcessingStatus.NEEDS_REVIEW,
+                QualityStatus.FAILED: ProcessingStatus.FAILED,
+            }[report.status]
+            return InstanceOutcome(
+                logo_id=logo.id, status=status, asset=asset, report=report
+            )
+        except StageError as error:
+            code = error.issue.code
+        except Exception:
+            code = ErrorCode.INTERNAL_ERROR
+        status = (
+            ProcessingStatus.NEEDS_REVIEW
+            if code == ErrorCode.UNSUPPORTED_FEATURE
+            else ProcessingStatus.NOT_PROCESSED
+            if code == ErrorCode.TIMEOUT and asset is None and stage == Stage.ISOLATION
+            else ProcessingStatus.FAILED
+        )
+        return InstanceOutcome(
+            logo_id=logo.id,
+            status=status,
+            asset=asset,
+            issues=(Issue.create(code, Scope.INSTANCE, stage, logo.id),),
+        )

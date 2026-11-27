@@ -1,0 +1,887 @@
+{
+  "aggregate": {
+    "cpu_seconds": 138.55620399999995,
+    "p95_ms_by_variant": {
+      "jpeg": 3887.0382876055373,
+      "low-resolution": 2070.495858099457
+    },
+    "reproduced_candidate_bytes": 6,
+    "runs": 16,
+    "selected": 0,
+    "worker_p95_ms": 3879.1668539961393,
+    "worker_peak_rss_mib": 365.609375
+  },
+  "cases": [
+    {
+      "baseline_quality": {
+        "control_points": 5084.0,
+        "foreground_iou": 0.9121293800539083,
+        "normalized_segments": 5084.0,
+        "ssim": 0.9023235629209978,
+        "status": "failed",
+        "topology": 0.0,
+        "visible_paths": 826.0
+      },
+      "baseline_sha256": "2bec06d605579ea479fc7d6fb08da7a5d764d4feb7a26acf145e6e6dcf51d85b",
+      "family": "chevron",
+      "modes": {
+        "geometry": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.007861434482038021,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.007861433550715446,
+            "optimizer_source_loss_last": 0.01742248423397541,
+            "optimizer_source_loss_selected": 0.007861433550715446,
+            "peak_rss_mib": 359.8125,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "2bec06d605579ea479fc7d6fb08da7a5d764d4feb7a26acf145e6e6dcf51d85b",
+          "worker_cpu_seconds": 13.665354999999998,
+          "worker_ms": 3855.08700000355
+        },
+        "geometry-and-color": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.007861434482038021,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.007861433550715446,
+            "optimizer_source_loss_last": 0.016598381102085114,
+            "optimizer_source_loss_selected": 0.007861433550715446,
+            "peak_rss_mib": 365.609375,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "2bec06d605579ea479fc7d6fb08da7a5d764d4feb7a26acf145e6e6dcf51d85b",
+          "worker_cpu_seconds": 14.272453000000004,
+          "worker_ms": 3874.2472079902655
+        }
+      },
+      "reference_mask_sha256": "1972d1f4ac9a9498ca8355647712fa7bfa7872a6ba02e36e1eb2ef253e02f0f0",
+      "reference_sha256": "55e2a713dc0b9f15f903548f9d7546e03b99833e6b7a99cca3602d901202cb85",
+      "source_sha256": "cc4c3ea9f825e55f8e8687a7268f1352dff998990b4acd66cf3c6128d8e3e8b4",
+      "split": "dev",
+      "variant": "jpeg"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 140.0,
+        "foreground_iou": 0.9447640966628308,
+        "normalized_segments": 140.0,
+        "ssim": 0.9142291005811624,
+        "status": "failed",
+        "topology": 1.0,
+        "visible_paths": 1.0
+      },
+      "baseline_sha256": "6459d996e55d9fdf5b0e20d537262300007db34536784cc479bb506f7679a509",
+      "family": "chevron",
+      "modes": {
+        "geometry": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_before": 0.006689412519335747,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.006689412984997034,
+            "optimizer_source_loss_last": 0.00682755745947361,
+            "optimizer_source_loss_selected": 0.006689412984997034,
+            "peak_rss_mib": 334.34375,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "6459d996e55d9fdf5b0e20d537262300007db34536784cc479bb506f7679a509",
+          "worker_cpu_seconds": 2.927042999999996,
+          "worker_ms": 2042.0587909902679
+        },
+        "geometry-and-color": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_before": 0.006689412519335747,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.006689412984997034,
+            "optimizer_source_loss_last": 0.006991756614297628,
+            "optimizer_source_loss_selected": 0.006689412984997034,
+            "peak_rss_mib": 335.328125,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "6459d996e55d9fdf5b0e20d537262300007db34536784cc479bb506f7679a509",
+          "worker_cpu_seconds": 2.534276,
+          "worker_ms": 1834.4257499993546
+        }
+      },
+      "reference_mask_sha256": "1972d1f4ac9a9498ca8355647712fa7bfa7872a6ba02e36e1eb2ef253e02f0f0",
+      "reference_sha256": "7b2d04efd57c0411a36ca7f3116d32b3e5403a748e2d7af859359c303826109d",
+      "source_sha256": "a15c4a8ce5cc0d24d5d49c50e109b5c59454e441eef57b227c94cc14b38504b9",
+      "split": "dev",
+      "variant": "low-resolution"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 1028.0,
+        "foreground_iou": 0.7731285988483685,
+        "normalized_segments": 1028.0,
+        "ssim": 0.8974462470408433,
+        "status": "failed",
+        "topology": 0.0,
+        "visible_paths": 145.0
+      },
+      "baseline_sha256": "f3d6505332ca9149452f32233951dc5f4a43c08f4b66c9ed70e0965517301325",
+      "family": "square-ring",
+      "modes": {
+        "geometry": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.005738527979701757,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.005737995728850365,
+            "optimizer_source_loss_last": 0.012237529270350933,
+            "optimizer_source_loss_selected": 0.005737995728850365,
+            "peak_rss_mib": 339.25,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "f3d6505332ca9149452f32233951dc5f4a43c08f4b66c9ed70e0965517301325",
+          "worker_cpu_seconds": 13.800258000000001,
+          "worker_ms": 2966.2025830039056
+        },
+        "geometry-and-color": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.005738527979701757,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.005737995728850365,
+            "optimizer_source_loss_last": 0.012082299217581749,
+            "optimizer_source_loss_selected": 0.005737995728850365,
+            "peak_rss_mib": 340.53125,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "f3d6505332ca9149452f32233951dc5f4a43c08f4b66c9ed70e0965517301325",
+          "worker_cpu_seconds": 14.063253999999993,
+          "worker_ms": 3083.935582995764
+        }
+      },
+      "reference_mask_sha256": "d2456a221f54d7d9eea31f51a1c026a420011070484c3c2b669a08df24a00ad2",
+      "reference_sha256": "6dcc21e263ca73b23bb61aa7d6f90bd7c94f31e5a4ce9442ddf367360010bce3",
+      "source_sha256": "0eddf0bc7689b64bb844a05fff789a413f03fc447a9b3142d1a007735ec0aab6",
+      "split": "dev",
+      "variant": "jpeg"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 24.0,
+        "foreground_iou": 0.9680232558139535,
+        "normalized_segments": 24.0,
+        "ssim": 0.9062702010897018,
+        "status": "failed",
+        "topology": 1.0,
+        "visible_paths": 4.0
+      },
+      "baseline_sha256": "b66e88d917250296ba8b88d0a9c5ba7210d54e058c01ae355ad49995d6678ab5",
+      "family": "square-ring",
+      "modes": {
+        "geometry": {
+          "candidate_quality": {
+            "control_points": 24.0,
+            "foreground_iou": 0.9995035989079176,
+            "normalized_segments": 24.0,
+            "ssim": 0.9687779968575546,
+            "status": "needs_review",
+            "topology": 1.0,
+            "visible_paths": 4.0
+          },
+          "candidate_sha256": "38888008a94a199080d177979537922c38aa84afcd376cef4152375368dcb49a",
+          "decision": "independent_quality_gate",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_after": 0.0016623979900032282,
+            "independent_source_loss_before": 0.007503177504986525,
+            "iterations": 20,
+            "optimizer_selected_iteration": 19,
+            "optimizer_source_loss_first": 0.00750317657366395,
+            "optimizer_source_loss_last": 0.00253274105489254,
+            "optimizer_source_loss_selected": 0.00253274105489254,
+            "peak_rss_mib": 334.59375,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "fit"
+          },
+          "selected_sha256": "b66e88d917250296ba8b88d0a9c5ba7210d54e058c01ae355ad49995d6678ab5",
+          "worker_cpu_seconds": 2.4159900000000003,
+          "worker_ms": 1554.330166996806
+        },
+        "geometry-and-color": {
+          "candidate_quality": {
+            "control_points": 24.0,
+            "foreground_iou": 0.9995035989079176,
+            "normalized_segments": 24.0,
+            "ssim": 0.9683298695791294,
+            "status": "needs_review",
+            "topology": 1.0,
+            "visible_paths": 4.0
+          },
+          "candidate_sha256": "69f16bec2ed6c19648464f7152051b578870f1ea1efe36782055cb045ec2ddc9",
+          "decision": "independent_quality_gate",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_after": 0.0005087687750346959,
+            "independent_source_loss_before": 0.007503177504986525,
+            "iterations": 20,
+            "optimizer_selected_iteration": 14,
+            "optimizer_source_loss_first": 0.00750317657366395,
+            "optimizer_source_loss_last": 0.005864698439836502,
+            "optimizer_source_loss_selected": 0.003264007158577442,
+            "peak_rss_mib": 334.78125,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "fit"
+          },
+          "selected_sha256": "b66e88d917250296ba8b88d0a9c5ba7210d54e058c01ae355ad49995d6678ab5",
+          "worker_cpu_seconds": 2.9638149999999994,
+          "worker_ms": 2085.808125004405
+        }
+      },
+      "reference_mask_sha256": "d2456a221f54d7d9eea31f51a1c026a420011070484c3c2b669a08df24a00ad2",
+      "reference_sha256": "6078609f012a1bb238a2196211c5dbbd66d79e97d7b4448685801320e9fcbf33",
+      "source_sha256": "febd1ddbc7de82082fbb53e2e0deed44fc2578665ebc2df6db96db9938b27f1b",
+      "split": "dev",
+      "variant": "low-resolution"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 4640.0,
+        "foreground_iou": 0.8064516129032258,
+        "normalized_segments": 4640.0,
+        "ssim": 0.9299542963357923,
+        "status": "failed",
+        "topology": 0.0,
+        "visible_paths": 757.0
+      },
+      "baseline_sha256": "0d2badeecda9f4466cc8f8099c3bdf8141b1c3083f584de442e4dab7483c3b41",
+      "family": "diamond-ring",
+      "modes": {
+        "geometry": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.0068551916629076,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.0068551916629076,
+            "optimizer_source_loss_last": 0.01674829237163067,
+            "optimizer_source_loss_selected": 0.0068551916629076,
+            "peak_rss_mib": 357.859375,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "0d2badeecda9f4466cc8f8099c3bdf8141b1c3083f584de442e4dab7483c3b41",
+          "worker_cpu_seconds": 14.516899000000002,
+          "worker_ms": 3611.241291000624
+        },
+        "geometry-and-color": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.0068551916629076,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.0068551916629076,
+            "optimizer_source_loss_last": 0.016083212569355965,
+            "optimizer_source_loss_selected": 0.0068551916629076,
+            "peak_rss_mib": 363.171875,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "0d2badeecda9f4466cc8f8099c3bdf8141b1c3083f584de442e4dab7483c3b41",
+          "worker_cpu_seconds": 15.445640999999995,
+          "worker_ms": 3893.9257920137607
+        }
+      },
+      "reference_mask_sha256": "d0aed4ddcd73c4ece25cb2174999c03b0d2ecb16ad184564105ca6d55a432282",
+      "reference_sha256": "fda20f489c7a5619af5d1690ed42afd6e364ace5ffb1e7d30f975720dbde8e26",
+      "source_sha256": "da476b7c931f5656a01fdfa302d8c58144008eacec334eb44014d02af6f59447",
+      "split": "held-out",
+      "variant": "jpeg"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 376.0,
+        "foreground_iou": 0.9555555555555556,
+        "normalized_segments": 376.0,
+        "ssim": 0.8647702007888869,
+        "status": "failed",
+        "topology": 1.0,
+        "visible_paths": 49.0
+      },
+      "baseline_sha256": "6d16a47e687648ad20ad8ccde10eb820e1cec8f02319c2e2a50b5d97469a0bf3",
+      "family": "diamond-ring",
+      "modes": {
+        "geometry": {
+          "candidate_quality": {
+            "control_points": 376.0,
+            "foreground_iou": 0.9516971279373369,
+            "normalized_segments": 376.0,
+            "ssim": 0.95085460244198,
+            "status": "needs_review",
+            "topology": 1.0,
+            "visible_paths": 49.0
+          },
+          "candidate_sha256": "df2e92a9d749296b39f8b64dba09d5e17ef78e30ae3c1d7f9fdb5a23dc891345",
+          "decision": "independent_quality_gate",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_after": 0.0034371146466583014,
+            "independent_source_loss_before": 0.008581477217376232,
+            "iterations": 20,
+            "optimizer_selected_iteration": 5,
+            "optimizer_source_loss_first": 0.008581476286053658,
+            "optimizer_source_loss_last": 0.004567192401736975,
+            "optimizer_source_loss_selected": 0.004101388622075319,
+            "peak_rss_mib": 335.140625,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "fit"
+          },
+          "selected_sha256": "6d16a47e687648ad20ad8ccde10eb820e1cec8f02319c2e2a50b5d97469a0bf3",
+          "worker_cpu_seconds": 2.386915999999991,
+          "worker_ms": 1400.3164589958033
+        },
+        "geometry-and-color": {
+          "candidate_quality": {
+            "control_points": 376.0,
+            "foreground_iou": 0.9424398625429553,
+            "normalized_segments": 376.0,
+            "ssim": 0.9285452101553918,
+            "status": "failed",
+            "topology": 1.0,
+            "visible_paths": 49.0
+          },
+          "candidate_sha256": "a7832fcc15a23f6f01454c9dbcc207978057f3a29dee2488d3475500c16627b8",
+          "decision": "independent_quality_gate",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_after": 0.006467396393418312,
+            "independent_source_loss_before": 0.008581477217376232,
+            "iterations": 20,
+            "optimizer_selected_iteration": 14,
+            "optimizer_source_loss_first": 0.008581476286053658,
+            "optimizer_source_loss_last": 0.004817210137844086,
+            "optimizer_source_loss_selected": 0.004209847655147314,
+            "peak_rss_mib": 335.890625,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "fit"
+          },
+          "selected_sha256": "6d16a47e687648ad20ad8ccde10eb820e1cec8f02319c2e2a50b5d97469a0bf3",
+          "worker_cpu_seconds": 2.880530999999997,
+          "worker_ms": 1450.2625000022817
+        }
+      },
+      "reference_mask_sha256": "d0aed4ddcd73c4ece25cb2174999c03b0d2ecb16ad184564105ca6d55a432282",
+      "reference_sha256": "f35aa1bf02bf12a51e9522151d36a0888b009441ee1598a4e2b7875b187567b7",
+      "source_sha256": "79db524fc8655b7c49035a3d597efb49d861c968bab95ef1a98a3e1c50be51be",
+      "split": "held-out",
+      "variant": "low-resolution"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 1570.0,
+        "foreground_iou": 0.8280228758169934,
+        "normalized_segments": 1570.0,
+        "ssim": 0.9113222251947873,
+        "status": "failed",
+        "topology": 0.0,
+        "visible_paths": 222.0
+      },
+      "baseline_sha256": "0d649e0d81d2389413d1c6ad532e4e249b86bea0d583fee2e6394f27d8fa1a1a",
+      "family": "stepped-mark",
+      "modes": {
+        "geometry": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.005901501048356295,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.005899905227124691,
+            "optimizer_source_loss_last": 0.010241519659757614,
+            "optimizer_source_loss_selected": 0.005899905227124691,
+            "peak_rss_mib": 341.09375,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "0d649e0d81d2389413d1c6ad532e4e249b86bea0d583fee2e6394f27d8fa1a1a",
+          "worker_cpu_seconds": 15.004863000000004,
+          "worker_ms": 2964.6779160102597
+        },
+        "geometry-and-color": {
+          "candidate_quality": null,
+          "candidate_sha256": null,
+          "decision": "baseline_objective_best",
+          "fit": {
+            "baseline_vector_topology_valid": false,
+            "independent_source_loss_before": 0.005901501048356295,
+            "iterations": 20,
+            "optimizer_selected_iteration": 0,
+            "optimizer_source_loss_first": 0.005899905227124691,
+            "optimizer_source_loss_last": 0.01329150889068842,
+            "optimizer_source_loss_selected": 0.005899905227124691,
+            "peak_rss_mib": 342.859375,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "baseline_objective_best"
+          },
+          "selected_sha256": "0d649e0d81d2389413d1c6ad532e4e249b86bea0d583fee2e6394f27d8fa1a1a",
+          "worker_cpu_seconds": 15.17550399999999,
+          "worker_ms": 3021.3590000057593
+        }
+      },
+      "reference_mask_sha256": "b61455fa4edd7e8a4598f6ad7e639656a6d6b4d2799e1319cff0da75287b393e",
+      "reference_sha256": "db1343947078bed78937b242bb974237e3b431dd7b0bfbf65a7179b95d21072f",
+      "source_sha256": "fd92c4f26cbd2cdc680d135675f217c0ac00e0f3bde255446b7bf4297efbbe04",
+      "split": "held-out",
+      "variant": "jpeg"
+    },
+    {
+      "baseline_quality": {
+        "control_points": 16.0,
+        "foreground_iou": 0.9818538499264345,
+        "normalized_segments": 16.0,
+        "ssim": 0.9493431988649016,
+        "status": "failed",
+        "topology": 1.0,
+        "visible_paths": 2.0
+      },
+      "baseline_sha256": "6d63651e28fbc4fd9f80e16d034147d1f5997be1fa054c8d36b208172765992c",
+      "family": "stepped-mark",
+      "modes": {
+        "geometry": {
+          "candidate_quality": {
+            "control_points": 16.0,
+            "foreground_iou": 0.9958241218373864,
+            "normalized_segments": 16.0,
+            "ssim": 0.9832038133301503,
+            "status": "needs_review",
+            "topology": 1.0,
+            "visible_paths": 2.0
+          },
+          "candidate_sha256": "e34302bd5c6af2fdd8702f7de2f2a1ebfcd36b9089101cee4db4fee1b2425de7",
+          "decision": "independent_quality_gate",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_after": 0.0011059247190132737,
+            "independent_source_loss_before": 0.004213480278849602,
+            "iterations": 20,
+            "optimizer_selected_iteration": 15,
+            "optimizer_source_loss_first": 0.004213480278849602,
+            "optimizer_source_loss_last": 0.002596254926174879,
+            "optimizer_source_loss_selected": 0.0018342570401728153,
+            "peak_rss_mib": 333.875,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "fit"
+          },
+          "selected_sha256": "6d63651e28fbc4fd9f80e16d034147d1f5997be1fa054c8d36b208172765992c",
+          "worker_cpu_seconds": 2.582278000000008,
+          "worker_ms": 1365.369750012178
+        },
+        "geometry-and-color": {
+          "candidate_quality": {
+            "control_points": 16.0,
+            "foreground_iou": 0.9958241218373864,
+            "normalized_segments": 16.0,
+            "ssim": 0.9790129134975305,
+            "status": "needs_review",
+            "topology": 1.0,
+            "visible_paths": 2.0
+          },
+          "candidate_sha256": "5e92a71fd01e8c0e1865301cff8f1d0fd0387ec63f2d4712257187f794dc763e",
+          "decision": "independent_quality_gate",
+          "fit": {
+            "baseline_vector_topology_valid": true,
+            "independent_source_loss_after": 0.0010799231240525842,
+            "independent_source_loss_before": 0.004213480278849602,
+            "iterations": 20,
+            "optimizer_selected_iteration": 14,
+            "optimizer_source_loss_first": 0.004213480278849602,
+            "optimizer_source_loss_last": 0.005210048984736204,
+            "optimizer_source_loss_selected": 0.0025580814108252525,
+            "peak_rss_mib": 334.03125,
+            "settings": {
+              "color_lr": 0.006,
+              "displacement_penalty": 0.015,
+              "iterations": 20,
+              "max_color_delta": 0.035,
+              "max_displacement_px": 0.45,
+              "max_paths": 1024,
+              "max_points": 6500,
+              "max_seconds": 35.0,
+              "offset_lr": 0.045,
+              "roughness_penalty": 0.03,
+              "samples_per_axis": 2,
+              "seed": 71
+            },
+            "status": "fit"
+          },
+          "selected_sha256": "6d63651e28fbc4fd9f80e16d034147d1f5997be1fa054c8d36b208172765992c",
+          "worker_cpu_seconds": 3.921127999999988,
+          "worker_ms": 1488.2116249937098
+        }
+      },
+      "reference_mask_sha256": "b61455fa4edd7e8a4598f6ad7e639656a6d6b4d2799e1319cff0da75287b393e",
+      "reference_sha256": "f2a3cceb039cbe3d5e19ddee5450dcbd5eb5af8d393f03bee03216ce8d69aa17",
+      "source_sha256": "2bc2980a6c97ebf4f46e6bb9fdbd4a1021648cad741931f64449d499b9a1e422",
+      "split": "held-out",
+      "variant": "low-resolution"
+    }
+  ],
+  "device": "cpu",
+  "diffvg_source_revision": "85802a71fbcc72d79cb75716eb4da4392fd09532",
+  "evidence_sha256": "c0fef5637ae865b2e1b36461f428525a0ff1a05b3f9dd56ac606461c7503bb30",
+  "format": 1,
+  "groups": {
+    "dev/jpeg": {
+      "geometry": {
+        "candidates_evaluated": 0,
+        "cases": 2,
+        "decisions": [
+          "baseline_objective_best",
+          "baseline_objective_best"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 27.465612999999998,
+        "worker_p95_ms": 3810.642779153568,
+        "worker_peak_rss_mib": 359.8125
+      },
+      "geometry-and-color": {
+        "candidates_evaluated": 0,
+        "cases": 2,
+        "decisions": [
+          "baseline_objective_best",
+          "baseline_objective_best"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 28.335707,
+        "worker_p95_ms": 3834.7316267405404,
+        "worker_peak_rss_mib": 365.609375
+      }
+    },
+    "dev/low-resolution": {
+      "geometry": {
+        "candidates_evaluated": 1,
+        "cases": 2,
+        "decisions": [
+          "independent_quality_gate",
+          "baseline_objective_best"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 5.343032999999997,
+        "worker_p95_ms": 2017.6723597905948,
+        "worker_peak_rss_mib": 334.59375
+      },
+      "geometry-and-color": {
+        "candidates_evaluated": 1,
+        "cases": 2,
+        "decisions": [
+          "independent_quality_gate",
+          "baseline_objective_best"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 5.498091,
+        "worker_p95_ms": 2073.2390062541526,
+        "worker_peak_rss_mib": 335.328125
+      }
+    },
+    "held-out/jpeg": {
+      "geometry": {
+        "candidates_evaluated": 0,
+        "cases": 2,
+        "decisions": [
+          "baseline_objective_best",
+          "baseline_objective_best"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 29.521762000000006,
+        "worker_p95_ms": 3578.913122251106,
+        "worker_peak_rss_mib": 357.859375
+      },
+      "geometry-and-color": {
+        "candidates_evaluated": 0,
+        "cases": 2,
+        "decisions": [
+          "baseline_objective_best",
+          "baseline_objective_best"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 30.621144999999984,
+        "worker_p95_ms": 3850.2974524133606,
+        "worker_peak_rss_mib": 363.171875
+      }
+    },
+    "held-out/low-resolution": {
+      "geometry": {
+        "candidates_evaluated": 2,
+        "cases": 2,
+        "decisions": [
+          "independent_quality_gate",
+          "independent_quality_gate"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 4.969193999999999,
+        "worker_p95_ms": 1398.569123546622,
+        "worker_peak_rss_mib": 335.140625
+      },
+      "geometry-and-color": {
+        "candidates_evaluated": 2,
+        "cases": 2,
+        "decisions": [
+          "independent_quality_gate",
+          "independent_quality_gate"
+        ],
+        "selected": 0,
+        "worker_cpu_seconds": 6.801658999999985,
+        "worker_p95_ms": 1486.3141687441384,
+        "worker_peak_rss_mib": 335.890625
+      }
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "settings": {
+    "fit": {
+      "color_lr": 0.006,
+      "displacement_penalty": 0.015,
+      "iterations": 20,
+      "max_color_delta": 0.035,
+      "max_displacement_px": 0.45,
+      "max_paths": 1024,
+      "max_points": 6500,
+      "max_seconds": 35.0,
+      "offset_lr": 0.045,
+      "roughness_penalty": 0.03,
+      "samples_per_axis": 2,
+      "seed": 71
+    },
+    "maximum_ssim_or_iou_loss": 0.002,
+    "minimum_ssim_or_iou_gain": 0.01
+  }
+}

@@ -49,6 +49,20 @@ class _Options(BaseModel):
     margin: float = Field(0.04, ge=0, le=1)
     background: BackgroundPolicy = BackgroundPolicy.PRESERVE
 
+    @classmethod
+    def from_config(cls, config: Config) -> "_Options":
+        options = {
+            option.key.removeprefix("isolation."): option.value
+            for option in config.options
+            if option.key.startswith("isolation.")
+        }
+        if "background" in options:
+            value = options["background"]
+            if not isinstance(value, str):
+                raise ValueError("background policy must be a string")
+            options["background"] = BackgroundPolicy(value)
+        return cls.model_validate(options)
+
 
 def _issue(logo: LogoInstance, code: ErrorCode, *, review: bool = False) -> Issue:
     return Issue.create(
@@ -251,7 +265,7 @@ class BaselineIsolator:
             if store is None:
                 raise CropError(ErrorCode.UNSUPPORTED_FEATURE)
             ref = page.inventory_ref
-            limit = config.limits.max_input_bytes
+            limit = config.limits.max_inventory_artifact_bytes
             if ref.size_bytes is not None and ref.size_bytes > limit:
                 raise CropError(ErrorCode.LIMIT_EXCEEDED)
             data = store.read(ref, max_bytes=limit)
@@ -275,9 +289,14 @@ class BaselineIsolator:
         ) from None
 
     def isolate_logo(
-        self, page: Page, logo: LogoInstance, config: Config
+        self,
+        page: Page,
+        logo: LogoInstance,
+        config: Config,
+        *,
+        peers: tuple[BBox, ...] | None = None,
     ) -> IsolatedLogo:
-        return self._isolate(self._inventory(page, config), logo, config, None)
+        return self._isolate(self._inventory(page, config), logo, config, peers)
 
     def _crop(
         self,
@@ -338,18 +357,8 @@ class BaselineIsolator:
         config: Config,
         peers: tuple[BBox, ...] | None,
     ) -> IsolatedLogo:
-        options = {
-            option.key.removeprefix("isolation."): option.value
-            for option in config.options
-            if option.key.startswith("isolation.")
-        }
         try:
-            if "background" in options:
-                value = options["background"]
-                if not isinstance(value, str):
-                    raise ValueError("background policy must be a string")
-                options["background"] = BackgroundPolicy(value)
-            policy = _Options.model_validate(options)
+            policy = _Options.from_config(config)
             return self._build(page, logo, config, peers, policy)
         except (ValueError, KeyError, TypeError):
             raise StageError(_issue(logo, ErrorCode.INVALID_INPUT)) from None

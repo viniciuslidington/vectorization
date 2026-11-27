@@ -6,24 +6,40 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = ["pydantic>=2.11,<3"]
 
+[project.scripts]
+logo-vectorize = "logo_vectorization.cli:main"
+logo-vectorize-api = "logo_vectorization.product.api:main"
+
 [project.optional-dependencies]
+product = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
 ingestion = ["pillow>=12,<14", "pymupdf>=1.26,<2"]
 detection = ["pillow>=12,<14"]
 isolation = ["pillow>=12,<14", "pymupdf>=1.26,<2"]
 extraction = ["pymupdf>=1.26,<2"]
+tracing = ["pillow>=12,<14", "vtracer>=0.6.15,<0.7"]
+geometry = ["pillow>=12,<14", "resvg-py>=0.5,<0.6"]
+evaluation = [
+    "numpy>=2.2,<3",
+    "pillow>=12,<14",
+    "resvg-py>=0.5,<0.6",
+    "scikit-image>=0.25,<0.27",
+    "scipy>=1.15,<2",
+    "svgpathtools>=1.7,<2",
+]
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-dev = ["jsonschema>=4.23,<5", "mypy>=1.15,<2", "pytest>=8.3,<10", "resvg-py>=0.5,<0.6", "ruff>=0.11,<1"]
+dev = ["httpx>=0.28,<1", "jsonschema>=4.23,<5", "mypy>=1.15,<2", "pytest>=8.3,<10", "resvg-py>=0.5,<0.6", "ruff>=0.11,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/logo_vectorization"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py312"
@@ -45,4 +61,8 @@ disable_error_code = ["no-untyped-call"]
 
 [[tool.mypy.overrides]]
 module = ["logo_vectorization.extraction._pdf"]
+disable_error_code = ["no-untyped-call"]
+
+[[tool.mypy.overrides]]
+module = ["logo_vectorization.pipeline._pdf_worker"]
 disable_error_code = ["no-untyped-call"]

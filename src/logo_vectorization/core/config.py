@@ -32,6 +32,18 @@ class Limits(WireModel):
     max_decompressed_bytes_per_document: PositiveInt | None = None
     max_worker_rss_bytes: PositiveInt | None = None
 
+    @property
+    def max_raster_artifact_bytes(self) -> int:
+        return self.max_decompressed_bytes_per_document or 256 * 1024**2
+
+    @property
+    def max_inventory_artifact_bytes(self) -> int:
+        return min(self.max_raster_artifact_bytes, 64 * 1024**2)
+
+    @property
+    def max_svg_artifact_bytes(self) -> int:
+        return min(self.max_raster_artifact_bytes, 8 * 1024**2)
+
 
 class Config(WireModel):
     schema_version: SchemaVersion

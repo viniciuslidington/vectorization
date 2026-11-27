@@ -180,7 +180,9 @@ class BaselineDetector:
     def _inventory(self, page: Page, config: Config) -> Page:
         if page.inventory_ref is None:
             return page
-        content = self._read(page.inventory_ref, config.limits.max_input_bytes)
+        content = self._read(
+            page.inventory_ref, config.limits.max_inventory_artifact_bytes
+        )
         components = _INVENTORY.validate_json(content)
         return Page.model_validate(
             page.model_dump(exclude={"components", "inventory_ref"})
@@ -196,13 +198,7 @@ class BaselineDetector:
             )
         deadline = monotonic() + config.limits.max_document_seconds
         try:
-            options = Options.model_validate(
-                {
-                    option.key.removeprefix("detection."): option.value
-                    for option in config.options
-                    if option.key.startswith("detection.")
-                }
-            )
+            options = Options.from_config(config)
             page = self._inventory(page, config)
             if not page.components:
                 return _terminal(
@@ -308,7 +304,7 @@ class BaselineDetector:
             or max(preview.width, preview.height) > config.limits.max_preview_edge_px
         ):
             raise DetectionLimit(ErrorCode.LIMIT_EXCEEDED)
-        payload = self._read(preview.artifact, config.limits.max_input_bytes)
+        payload = self._read(preview.artifact, config.limits.max_raster_artifact_bytes)
         inventory = {component.id: component for component in page.components}
         try:
             foreground = _raster.foreground(payload, preview, options)
@@ -382,6 +378,8 @@ class BaselineDetector:
         if artifacts:
             try:
                 store.publish(artifacts)
-            except (OSError, StageError):
+            except StageError as error:
+                raise DetectionLimit(error.issue.code) from None
+            except OSError:
                 raise DetectionLimit(ErrorCode.INTERNAL_ERROR) from None
         return result

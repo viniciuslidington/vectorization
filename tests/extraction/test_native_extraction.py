@@ -297,3 +297,57 @@ def test_sec02_output_subset_rejects_active_content_raster_and_external_resource
             1024,
         )
     assert error.value.code == ErrorCode.UNSUPPORTED_FEATURE
+
+
+def test_qa02_qa03_native_asset_passes_m07_against_independent_pdf_raster():
+    from logo_vectorization.core import (
+        ArtifactRef,
+        Bounds,
+        EvaluationReference,
+        EvaluationSettings,
+        Frame,
+        RasterRef,
+        ReferenceKind,
+    )
+    from logo_vectorization.core.coordinates import local_to_page
+    from logo_vectorization.core.outcomes import QualityStatus
+    from logo_vectorization.evaluation import RENDERER, RasterQualityEvaluator
+
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=100, height=100)
+        page.draw_rect((20, 20, 80, 80), color=None, fill=(0.1, 0.25, 0.6))
+        data = pdf_bytes(pdf)
+    config = resolve_config({"options.isolation.margin": 0.125})
+    store, logo, config = handoff(data, (0,), config)
+    asset = NativePdfExtractor(store).extract_vector(logo, config)
+    width = height = 150
+    png = BytesIO()
+    render_reference(data, logo.bbox, width, height).save(png, format="PNG")
+    raw = png.getvalue()
+    artifact = ArtifactRef(
+        key="reference.png",
+        content_type="image/png",
+        sha256=digest_bytes(raw),
+        size_bytes=len(raw),
+    )
+    store.publish({artifact: raw})
+    reference = EvaluationReference(
+        logo_id=logo.logo_id,
+        bbox=logo.bbox,
+        background=logo.background,
+        local_to_page=logo.local_to_page,
+        kind=ReferenceKind.PROXY,
+        raster=RasterRef(
+            artifact=artifact,
+            width=width,
+            height=height,
+            to_page=local_to_page(
+                Frame.CROP_PIXELS, Bounds((0, 0, width, height)), logo.bbox
+            ),
+        ),
+        settings=EvaluationSettings(renderer=RENDERER, width=width, height=height),
+    )
+    report = RasterQualityEvaluator(store).evaluate(asset, reference, config)
+    assert report.status == QualityStatus.PASSED, [
+        (m.name, m.value) for m in report.metrics
+    ]

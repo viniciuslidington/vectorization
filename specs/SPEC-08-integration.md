@@ -8,12 +8,12 @@ Target M08 | Depends on M03/M04/M05/M07 | Owner pipeline/, exporters/, CLI, inte
 - INT-03: Export approved standalone SVG files with sanitized deterministic names, local viewBox, reports and manifest. Unapproved candidates (if explicitly enabled) go to a separate review directory, not approved assets. Write atomically; no unsafe overwrite or path traversal. No external references or embedded raster for approved pure-vector/traced output.
 - INT-04: Bounded evaluation/refinement loop; select highest-quality passing candidate within budget. Do not retry unsupported features indefinitely. Output contains strategy, source/page/instance IDs, bbox, provenance, warning/error codes and quality status.
 
-## Proposed CLI (not yet implemented)
+## Local CLI
 ```bash
-uv run logo-vectorize inspect datasets/private/tennis.pdf
-uv run logo-vectorize process datasets/private/tennis.pdf --output outputs/tennis
+uv run --locked --all-extras logo-vectorize inspect datasets/private/tennis.pdf
+uv run --locked --all-extras logo-vectorize process datasets/private/tennis.pdf --output outputs/tennis
 ```
-Proposed exit codes: 0 all detected instances approved (or valid empty result, explicit count 0); 2 invalid input/config; 3 partial results or review/failure at instance level; 1 fatal unexpected error. Integrator freezes exact codes and CLI flags; stdout JSON or documented human output, stderr diagnostics without sensitive data.
+See the [local CLI contract](../docs/pipeline.md) for the implemented exit codes, JSON output, configuration flags and diagnostic behavior.
 
 ```text
 outputs/tennis/

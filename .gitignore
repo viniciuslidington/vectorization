@@ -9,3 +9,10 @@ dist/
 /datasets/private/
 /tennis.pdf
 /outputs/
+/frontend/node_modules/
+/frontend/.next/
+/frontend/out/
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/next-env.d.ts
+/frontend/*.tsbuildinfo

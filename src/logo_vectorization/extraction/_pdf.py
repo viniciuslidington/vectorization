@@ -22,12 +22,11 @@ from logo_vectorization.ingestion._common import Budget
 from logo_vectorization.ingestion._pdf import _preflight
 from logo_vectorization.isolation import PaintRole, read_selection
 
-from ._protocol import NativeError
+from ._protocol import NativeError, authorized_font_digests
 from ._svg import finish_svg
 
 _ENGINE = pymupdf.mupdf
 _ORDINAL = re.compile(r"paint:(0|[1-9][0-9]*)")
-_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def _ordered_paints(
@@ -73,21 +72,12 @@ def _ordered_paints(
 
 
 def _authorized_fonts(page: pymupdf.Page, config: Config) -> frozenset[str]:
-    value = next(
-        (
-            option.value
-            for option in config.options
-            if option.key == "extraction.authorized_font_sha256"
-        ),
-        None,
-    )
-    if value is None:
+    try:
+        permitted = authorized_font_digests(config)
+    except ValueError:
+        raise NativeError(ErrorCode.INVALID_INPUT) from None
+    if not permitted:
         return frozenset()
-    if not isinstance(value, str):
-        raise NativeError(ErrorCode.INVALID_INPUT)
-    permitted = {digest.strip() for digest in value.split(",")}
-    if not permitted or any(not _SHA256.fullmatch(digest) for digest in permitted):
-        raise NativeError(ErrorCode.INVALID_INPUT)
     embedded = set()
     for resource in page.get_fonts(full=True):
         xref = resource[0]

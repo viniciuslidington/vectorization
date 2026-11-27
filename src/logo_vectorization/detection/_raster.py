@@ -97,7 +97,9 @@ def foreground(data: bytes, preview: RasterRef, options: Options) -> Image.Image
     )
 
 
-def regions(mask: Image.Image, max_regions: int, deadline: float) -> tuple[Region, ...]:
+def regions(
+    mask: Image.Image, max_regions: int, deadline: float, *, diagonal: bool = True
+) -> tuple[Region, ...]:
     width, height = mask.size
     pixels = mask.tobytes()
     runs: list[Run] = []
@@ -110,6 +112,7 @@ def regions(mask: Image.Image, max_regions: int, deadline: float) -> tuple[Regio
             label = parents[label]
         return label
 
+    slack = int(diagonal)
     for y in range(height):
         if monotonic() >= deadline:
             raise DetectionLimit(ErrorCode.TIMEOUT)
@@ -118,14 +121,15 @@ def regions(mask: Image.Image, max_regions: int, deadline: float) -> tuple[Regio
         for match in _ON.finditer(pixels, y * width, (y + 1) * width):
             start, end = match.start() - y * width, match.end() - y * width
             while (
-                previous_index < len(previous) and previous[previous_index].end < start
+                previous_index < len(previous)
+                and previous[previous_index].end + slack <= start
             ):
                 previous_index += 1
             label = len(parents)
             parents.append(label)
             for adjacent_index in range(previous_index, len(previous)):
                 adjacent = previous[adjacent_index]
-                if adjacent.start > end:
+                if adjacent.start >= end + slack:
                     break
                 parents[root(label)] = root(adjacent.label)
             current.append(Run(y, start, end, label))

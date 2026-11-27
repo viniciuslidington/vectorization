@@ -8,7 +8,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from logo_vectorization.core import BBox, ErrorCode
+from logo_vectorization.core import BBox, Config, ErrorCode
 
 
 class DetectionLimit(Exception):
@@ -40,6 +40,16 @@ class Options(BaseModel):
     min_component_area: float = Field(0.00004, ge=0, le=0.01)
     max_atoms: int = Field(4_000, ge=1, le=20_000)
     max_pairs: int = Field(200_000, ge=1, le=2_000_000)
+
+    @classmethod
+    def from_config(cls, config: Config) -> Self:
+        return cls.model_validate(
+            {
+                option.key.removeprefix("detection."): option.value
+                for option in config.options
+                if option.key.startswith("detection.")
+            }
+        )
 
     @model_validator(mode="after")
     def check_gap_order(self) -> Self:

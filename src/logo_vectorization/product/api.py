@@ -1,0 +1,418 @@
+"""Loopback HTTP API for local document inspection and editable selections."""
+
+import argparse
+from asyncio import CancelledError, create_task, sleep, timeout
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from typing import Annotated, Any
+from uuid import UUID
+
+import uvicorn
+from fastapi import Depends, FastAPI, Header, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import ClientDisconnect
+from starlette.staticfiles import StaticFiles
+
+from ..core import Config, ErrorCode, StageError, resolve_config
+from ..ingestion import MemoryArtifactStore
+from ..pipeline import baseline_pipeline
+from .contracts import (
+    DocumentView,
+    ErrorEnvelope,
+    JobStart,
+    JobView,
+    Selection,
+    SelectionWrite,
+    WorkspaceAccess,
+)
+from .jobs import Jobs
+from .state import ApiError, Inspected, Registry
+
+_STORE_BUDGET = 48 * 1024**2
+_JSON_LIMIT = 128 * 1024
+_bearer = HTTPBearer(auto_error=False)
+_EDITOR_POLICY = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
+
+
+class _ProductAPI(FastAPI):
+    def openapi(self) -> dict[str, Any]:
+        spec = super().openapi()
+        schemas = spec.setdefault("components", {}).setdefault("schemas", {})
+        for model in (SelectionWrite, JobStart):
+            if model.__name__ not in schemas:
+                schema = model.model_json_schema(
+                    ref_template="#/components/schemas/{model}"
+                )
+                for name, definition in schema.pop("$defs", {}).items():
+                    schemas.setdefault(name, definition)
+                schemas[model.__name__] = schema
+        return spec
+
+
+def _error(error: ApiError) -> JSONResponse:
+    return JSONResponse(
+        {
+            "error": {
+                "code": error.code,
+                "message": error.message,
+                "issue": error.issue.model_dump(mode="json") if error.issue else None,
+            }
+        },
+        status_code=error.status,
+        headers={"WWW-Authenticate": "Bearer"} if error.status == 401 else None,
+    )
+
+
+async def _body(request: Request, maximum: int, media_type: str) -> bytes:
+    if (
+        request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        != media_type
+    ):
+        raise ApiError(415, "MEDIA_TYPE", f"Use {media_type}.")
+    length = request.headers.get("content-length")
+    if length is not None:
+        if not length.isascii() or not length.isdecimal() or len(length) > 18:
+            raise ApiError(422, "INVALID_REQUEST", "Invalid content length.")
+        if int(length) > maximum:
+            raise ApiError(413, "LIMIT_EXCEEDED", "Request exceeds its byte budget.")
+    data = bytearray()
+    try:
+        async with timeout(15):
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > maximum:
+                    raise ApiError(
+                        413, "LIMIT_EXCEEDED", "Request exceeds its byte budget."
+                    )
+                data.extend(chunk)
+    except TimeoutError:
+        raise ApiError(408, "TIMEOUT", "Request body timed out.") from None
+    except ClientDisconnect:
+        raise ApiError(
+            400, "INVALID_REQUEST", "Request body was interrupted."
+        ) from None
+    return bytes(data)
+
+
+def _inspect(data: bytes, config: Config) -> Inspected:
+    store = MemoryArtifactStore(max_resident_bytes=_STORE_BUDGET)
+    source = store.add_source(data, config=config)
+    document, results = baseline_pipeline(store).inspect(source, config)
+    return Inspected(document, results, store)
+
+
+def create_app(
+    *,
+    registry: Registry | None = None,
+    config: Config | None = None,
+    editor: Path | None = None,
+) -> FastAPI:
+    if editor is not None and (
+        not (editor / "index.html").is_file()
+        or not (editor / "_next" / "static").is_dir()
+    ):
+        raise ValueError("--editor requires a built frontend export")
+
+    state = registry if registry is not None else Registry()
+    effective = (
+        config
+        if config is not None
+        else resolve_config(
+            {
+                "limits.max_decompressed_bytes_per_document": 32 * 1024**2,
+            }
+        )
+    )
+
+    jobs = Jobs(state, effective)
+
+    async def janitor() -> None:
+        while True:
+            await sleep(min(state.ttl_seconds, 30))
+            state.purge_expired()
+            jobs.purge()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = create_task(janitor())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(CancelledError):
+                await task
+            await run_in_threadpool(jobs.close)
+
+    app = _ProductAPI(
+        title="Logo Vectorization Local API",
+        version="1",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        responses={
+            401: {"model": ErrorEnvelope},
+            404: {"model": ErrorEnvelope},
+            422: {"model": ErrorEnvelope},
+        },
+    )
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["127.0.0.1", "localhost"],
+        www_redirect=False,
+    )
+
+    @app.middleware("http")
+    async def local_boundary(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        origin = request.headers.get("origin")
+        if (
+            origin is not None
+            and origin != f"{request.url.scheme}://{request.headers.get('host', '')}"
+        ):
+            response: Response = _error(
+                ApiError(403, "ORIGIN_REJECTED", "Use a same-origin client.")
+            )
+        else:
+            try:
+                response = await call_next(request)
+            except Exception:
+                response = _error(
+                    ApiError(500, "INTERNAL_ERROR", "Unexpected processing failure.")
+                )
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(ApiError)
+    async def api_error(_: Request, error: ApiError) -> JSONResponse:
+        return _error(error)
+
+    @app.exception_handler(StageError)
+    async def stage_error(_: Request, error: StageError) -> JSONResponse:
+        status = {
+            ErrorCode.LIMIT_EXCEEDED: 413,
+            ErrorCode.INVALID_INPUT: 422,
+            ErrorCode.UNSUPPORTED_FEATURE: 422,
+            ErrorCode.TIMEOUT: 408,
+        }.get(error.issue.code, 500)
+        return _error(
+            ApiError(
+                status, error.issue.code.value, error.issue.message, issue=error.issue
+            )
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(
+        _: Request, error: RequestValidationError
+    ) -> JSONResponse:
+        return _error(
+            ApiError(422, "INVALID_REQUEST", "Request does not match the API contract.")
+        )
+
+    def workspace_key(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    ) -> str:
+        return state.authenticate(credentials.credentials if credentials else "")
+
+    @app.post("/v1/workspaces", status_code=201)
+    def new_workspace() -> WorkspaceAccess:
+        return state.create()
+
+    @app.delete("/v1/workspace", status_code=204)
+    def revoke_workspace(key: Annotated[str, Depends(workspace_key)]) -> Response:
+        state.revoke(key)
+        jobs.purge()
+        return Response(status_code=204)
+
+    @app.post(
+        "/v1/documents",
+        status_code=201,
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    },
+                },
+            }
+        },
+    )
+    async def upload(
+        key: Annotated[str, Depends(workspace_key)], request: Request
+    ) -> DocumentView:
+        with state.upload_slot(key):
+            data = await _body(
+                request, effective.limits.max_input_bytes, "application/octet-stream"
+            )
+            inspected = await run_in_threadpool(_inspect, data, effective)
+            return state.add(key, inspected)
+
+    @app.get("/v1/documents/{identifier}")
+    def document(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID
+    ) -> DocumentView:
+        return state.document(key, identifier)
+
+    @app.delete("/v1/documents/{identifier}", status_code=204)
+    def delete_document(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID
+    ) -> Response:
+        state.delete(key, identifier)
+        jobs.purge()
+        return Response(status_code=204)
+
+    @app.get("/v1/documents/{identifier}/pages/{index}/preview")
+    def preview(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID, index: int
+    ) -> Response:
+        return Response(state.preview(key, identifier, index), media_type="image/png")
+
+    @app.put(
+        "/v1/documents/{identifier}/selection",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/SelectionWrite"}
+                    },
+                },
+            }
+        },
+    )
+    async def update_selection(
+        key: Annotated[str, Depends(workspace_key)],
+        identifier: UUID,
+        request: Request,
+    ) -> Selection:
+        raw = await _body(request, _JSON_LIMIT, "application/json")
+        try:
+            edit = SelectionWrite.model_validate_json(raw)
+        except ValidationError:
+            raise ApiError(
+                422, "INVALID_REQUEST", "Request does not match the selection contract."
+            ) from None
+        return state.edit(key, identifier, edit)
+
+    @app.post(
+        "/v1/documents/{identifier}/jobs",
+        status_code=202,
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/JobStart"}
+                    },
+                },
+            }
+        },
+    )
+    async def start_job(
+        key: Annotated[str, Depends(workspace_key)],
+        identifier: UUID,
+        request: Request,
+        idempotency_key: Annotated[str, Header()] = "",
+    ) -> JobView:
+        raw = await _body(request, _JSON_LIMIT, "application/json")
+        try:
+            start = JobStart.model_validate_json(raw)
+        except ValidationError:
+            raise ApiError(
+                422, "INVALID_REQUEST", "Request does not match the job contract."
+            ) from None
+        return jobs.start(key, identifier, start.selection_revision, idempotency_key)
+
+    @app.get("/v1/jobs/{identifier}")
+    def job_status(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID
+    ) -> JobView:
+        return jobs.status(key, identifier)
+
+    @app.post("/v1/jobs/{identifier}/cancel")
+    def cancel_job(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID
+    ) -> JobView:
+        return jobs.cancel(key, identifier)
+
+    @app.delete("/v1/jobs/{identifier}", status_code=204)
+    def delete_job(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID
+    ) -> Response:
+        jobs.delete(key, identifier)
+        return Response(status_code=204)
+
+    @app.get("/v1/jobs/{identifier}/assets/{region_id}")
+    def asset(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID, region_id: UUID
+    ) -> Response:
+        return Response(
+            jobs.asset(key, identifier, region_id),
+            media_type="image/svg+xml",
+            headers={
+                "Content-Disposition": f'attachment; filename="logo-{region_id}.svg"',
+                "Content-Security-Policy": "sandbox; default-src 'none'",
+            },
+        )
+
+    @app.get("/v1/jobs/{identifier}/bundle")
+    def bundle(
+        key: Annotated[str, Depends(workspace_key)], identifier: UUID
+    ) -> Response:
+        return Response(
+            jobs.bundle(key, identifier),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="logo-job-{identifier}.zip"'
+            },
+        )
+
+    if editor is not None:
+        index = editor / "index.html"
+
+        @app.get("/", include_in_schema=False)
+        def editor_index() -> FileResponse:
+            return FileResponse(
+                index, headers={"Content-Security-Policy": _EDITOR_POLICY}
+            )
+
+        app.mount("/_next/static", StaticFiles(directory=editor / "_next" / "static"))
+
+    return app
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--port", type=int, default=8765, choices=range(1, 65536), metavar="PORT"
+    )
+    parser.add_argument("--ttl-seconds", type=int, default=3600)
+    parser.add_argument("--editor", type=Path, metavar="DIRECTORY")
+    args = parser.parse_args(argv)
+    if args.ttl_seconds < 1:
+        parser.error("--ttl-seconds must be positive")
+    try:
+        app = create_app(
+            registry=Registry(ttl_seconds=args.ttl_seconds), editor=args.editor
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=args.port,
+        proxy_headers=False,
+        access_log=False,
+        limit_concurrency=32,
+    )

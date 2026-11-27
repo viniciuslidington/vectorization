@@ -1,0 +1,723 @@
+{
+  "cases": [
+    {
+      "identity": "square-ring",
+      "input_sha256": "6078609f012a1bb238a2196211c5dbbd66d79e97d7b4448685801320e9fcbf33",
+      "mask_sha256": "d2456a221f54d7d9eea31f51a1c026a420011070484c3c2b669a08df24a00ad2",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 3608.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 0.0,
+            "control_points": 8.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 1.0,
+            "normalized_segments": 8.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 1.0,
+            "svg_bytes": 304.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "passed",
+          "svg_sha256": "d1319d171f040b9716207778fe662501e200cf61fbe0a2a5c3f660de05298f80",
+          "trace_issue": null,
+          "trace_ms": 144.0920000022743
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 3608.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 0.0,
+            "control_points": 8.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 1.0,
+            "normalized_segments": 8.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 1.0,
+            "svg_bytes": 304.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "passed",
+          "svg_sha256": "d1319d171f040b9716207778fe662501e200cf61fbe0a2a5c3f660de05298f80",
+          "trace_issue": null,
+          "trace_ms": 151.72349999193102
+        }
+      },
+      "reference_sha256": "6078609f012a1bb238a2196211c5dbbd66d79e97d7b4448685801320e9fcbf33",
+      "split": "dev",
+      "variant": "alpha"
+    },
+    {
+      "identity": "square-ring",
+      "input_sha256": "febd1ddbc7de82082fbb53e2e0deed44fc2578665ebc2df6db96db9938b27f1b",
+      "mask_sha256": "d2456a221f54d7d9eea31f51a1c026a420011070484c3c2b669a08df24a00ad2",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 3576.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 24.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9680232558139535,
+            "normalized_segments": 24.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.9062702010897018,
+            "svg_bytes": 635.0,
+            "topology": 1.0,
+            "visible_paths": 4.0
+          },
+          "status": "failed",
+          "svg_sha256": "b66e88d917250296ba8b88d0a9c5ba7210d54e058c01ae355ad49995d6678ab5",
+          "trace_issue": null,
+          "trace_ms": 145.57908299320843
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 3576.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 24.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9680232558139535,
+            "normalized_segments": 24.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.9062702010897018,
+            "svg_bytes": 635.0,
+            "topology": 1.0,
+            "visible_paths": 4.0
+          },
+          "status": "failed",
+          "svg_sha256": "b66e88d917250296ba8b88d0a9c5ba7210d54e058c01ae355ad49995d6678ab5",
+          "trace_issue": null,
+          "trace_ms": 139.8253749939613
+        }
+      },
+      "reference_sha256": "6078609f012a1bb238a2196211c5dbbd66d79e97d7b4448685801320e9fcbf33",
+      "split": "dev",
+      "variant": "low-resolution"
+    },
+    {
+      "identity": "square-ring",
+      "input_sha256": "0eddf0bc7689b64bb844a05fff789a413f03fc447a9b3142d1a007735ec0aab6",
+      "mask_sha256": "d2456a221f54d7d9eea31f51a1c026a420011070484c3c2b669a08df24a00ad2",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 25.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 3608.0,
+            "contour_p50_px": 1.7071067811865475,
+            "contour_p95_px": 12.0,
+            "control_points": 1028.0,
+            "delta_e00_p50": 0.894182008845461,
+            "delta_e00_p95": 3.5803099170761565,
+            "foreground_iou": 0.7731285988483685,
+            "normalized_segments": 1028.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.8974462470408433,
+            "svg_bytes": 18044.0,
+            "topology": 0.0,
+            "visible_paths": 145.0
+          },
+          "status": "failed",
+          "svg_sha256": "f3d6505332ca9149452f32233951dc5f4a43c08f4b66c9ed70e0965517301325",
+          "trace_issue": null,
+          "trace_ms": 139.85645800130442
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 25.0,
+            "candidate_holes": 4.0,
+            "color_eligible_pixels": 3564.0,
+            "contour_p50_px": 1.4142135623730951,
+            "contour_p95_px": 12.0,
+            "control_points": 1005.0,
+            "delta_e00_p50": 0.894182008845461,
+            "delta_e00_p95": 3.5803099170761565,
+            "foreground_iou": 0.772552783109405,
+            "normalized_segments": 1005.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.8931578638892327,
+            "svg_bytes": 17912.0,
+            "topology": 0.0,
+            "visible_paths": 145.0
+          },
+          "status": "failed",
+          "svg_sha256": "0d2daf95ed6196147cc95004f81a1e2ce19c197856d17cffc85da0194751c6d1",
+          "trace_issue": null,
+          "trace_ms": 132.4882499902742
+        }
+      },
+      "reference_sha256": "6dcc21e263ca73b23bb61aa7d6f90bd7c94f31e5a4ce9442ddf367360010bce3",
+      "split": "dev",
+      "variant": "jpeg"
+    },
+    {
+      "identity": "chevron",
+      "input_sha256": "7b2d04efd57c0411a36ca7f3116d32b3e5403a748e2d7af859359c303826109d",
+      "mask_sha256": "1972d1f4ac9a9498ca8355647712fa7bfa7872a6ba02e36e1eb2ef253e02f0f0",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 1328.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 0.0,
+            "control_points": 284.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 1.0,
+            "normalized_segments": 284.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9719590130217988,
+            "svg_bytes": 2168.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "needs_review",
+          "svg_sha256": "8e601deca2aa37be8148bc653c4765de3fdcb756121c4921f2b5b6e33421b468",
+          "trace_issue": null,
+          "trace_ms": 134.518749997369
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 1328.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 16.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9445067264573991,
+            "normalized_segments": 16.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9484588128901771,
+            "svg_bytes": 355.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "failed",
+          "svg_sha256": "565b3b7d6c0c8198bd5a41c9e5dc1fbd2c916dd720404416e099e3738aaa5c90",
+          "trace_issue": null,
+          "trace_ms": 140.81358299881686
+        }
+      },
+      "reference_sha256": "7b2d04efd57c0411a36ca7f3116d32b3e5403a748e2d7af859359c303826109d",
+      "split": "dev",
+      "variant": "alpha"
+    },
+    {
+      "identity": "chevron",
+      "input_sha256": "a15c4a8ce5cc0d24d5d49c50e109b5c59454e441eef57b227c94cc14b38504b9",
+      "mask_sha256": "1972d1f4ac9a9498ca8355647712fa7bfa7872a6ba02e36e1eb2ef253e02f0f0",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 1323.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 140.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9447640966628308,
+            "normalized_segments": 140.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9142291005811624,
+            "svg_bytes": 1158.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "failed",
+          "svg_sha256": "6459d996e55d9fdf5b0e20d537262300007db34536784cc479bb506f7679a509",
+          "trace_issue": null,
+          "trace_ms": 144.85458300623577
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 1323.0,
+            "contour_p50_px": 1.0,
+            "contour_p95_px": 1.4142135623730951,
+            "control_points": 12.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9024258760107817,
+            "normalized_segments": 12.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.8820320159548564,
+            "svg_bytes": 325.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "failed",
+          "svg_sha256": "267784008a0c0dfe62ecc46130805d6398158936cda4b7ca0688e36a04e30ba7",
+          "trace_issue": null,
+          "trace_ms": 135.6787500117207
+        }
+      },
+      "reference_sha256": "7b2d04efd57c0411a36ca7f3116d32b3e5403a748e2d7af859359c303826109d",
+      "split": "dev",
+      "variant": "low-resolution"
+    },
+    {
+      "identity": "chevron",
+      "input_sha256": "cc4c3ea9f825e55f8e8687a7268f1352dff998990b4acd66cf3c6128d8e3e8b4",
+      "mask_sha256": "1972d1f4ac9a9498ca8355647712fa7bfa7872a6ba02e36e1eb2ef253e02f0f0",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 5.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 1460.0,
+            "contour_p50_px": 1.0,
+            "contour_p95_px": 1.0,
+            "control_points": 5084.0,
+            "delta_e00_p50": 0.8568275174099996,
+            "delta_e00_p95": 4.4269890322752685,
+            "foreground_iou": 0.9121293800539083,
+            "normalized_segments": 5084.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9023235629209978,
+            "svg_bytes": 96681.0,
+            "topology": 0.0,
+            "visible_paths": 826.0
+          },
+          "status": "failed",
+          "svg_sha256": "2bec06d605579ea479fc7d6fb08da7a5d764d4feb7a26acf145e6e6dcf51d85b",
+          "trace_issue": null,
+          "trace_ms": 143.35929100343492
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 5.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 1460.0,
+            "contour_p50_px": 1.0,
+            "contour_p95_px": 1.0,
+            "control_points": 5084.0,
+            "delta_e00_p50": 0.8568275174099996,
+            "delta_e00_p95": 4.4269890322752685,
+            "foreground_iou": 0.9121293800539083,
+            "normalized_segments": 5084.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9023235629209978,
+            "svg_bytes": 96681.0,
+            "topology": 0.0,
+            "visible_paths": 826.0
+          },
+          "status": "failed",
+          "svg_sha256": "2bec06d605579ea479fc7d6fb08da7a5d764d4feb7a26acf145e6e6dcf51d85b",
+          "trace_issue": null,
+          "trace_ms": 145.2679999929387
+        }
+      },
+      "reference_sha256": "55e2a713dc0b9f15f903548f9d7546e03b99833e6b7a99cca3602d901202cb85",
+      "split": "dev",
+      "variant": "jpeg"
+    },
+    {
+      "identity": "diamond-ring",
+      "input_sha256": "f35aa1bf02bf12a51e9522151d36a0888b009441ee1598a4e2b7875b187567b7",
+      "mask_sha256": "d0aed4ddcd73c4ece25cb2174999c03b0d2ecb16ad184564105ca6d55a432282",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 1900.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 0.0,
+            "control_points": 776.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 1.0,
+            "normalized_segments": 776.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.9593318762299076,
+            "svg_bytes": 13036.0,
+            "topology": 1.0,
+            "visible_paths": 99.0
+          },
+          "status": "needs_review",
+          "svg_sha256": "a6c010f139a808d5826820ceacaf74750d1bfc8264300c37e6bdf8cccc5ab9fe",
+          "trace_issue": null,
+          "trace_ms": 149.35391600010917
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 3.0,
+            "color_eligible_pixels": 1835.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 408.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9872842870118075,
+            "normalized_segments": 408.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.9535758854090273,
+            "svg_bytes": 10453.0,
+            "topology": 0.0,
+            "visible_paths": 99.0
+          },
+          "status": "failed",
+          "svg_sha256": "c4eae0481b717a772b76d785f5832cab1ca1792959ff9a6acae6be88aca78dad",
+          "trace_issue": null,
+          "trace_ms": 142.64750000438653
+        }
+      },
+      "reference_sha256": "f35aa1bf02bf12a51e9522151d36a0888b009441ee1598a4e2b7875b187567b7",
+      "split": "held-out",
+      "variant": "alpha"
+    },
+    {
+      "identity": "diamond-ring",
+      "input_sha256": "79db524fc8655b7c49035a3d597efb49d861c968bab95ef1a98a3e1c50be51be",
+      "mask_sha256": "d0aed4ddcd73c4ece25cb2174999c03b0d2ecb16ad184564105ca6d55a432282",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 1.0,
+            "color_eligible_pixels": 1804.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 376.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9555555555555556,
+            "normalized_segments": 376.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.8647702007888869,
+            "svg_bytes": 6401.0,
+            "topology": 1.0,
+            "visible_paths": 49.0
+          },
+          "status": "failed",
+          "svg_sha256": "6d16a47e687648ad20ad8ccde10eb820e1cec8f02319c2e2a50b5d97469a0bf3",
+          "trace_issue": null,
+          "trace_ms": 152.3699170065811
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 15.0,
+            "color_eligible_pixels": 1765.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.4142135623730951,
+            "control_points": 208.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9432372505543237,
+            "normalized_segments": 208.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.8676239403397714,
+            "svg_bytes": 5294.0,
+            "topology": 0.0,
+            "visible_paths": 49.0
+          },
+          "status": "failed",
+          "svg_sha256": "60a3dd49c64d98fb43f4bf1923e2f69532594b3e678377c800e58abc58d8f99e",
+          "trace_issue": null,
+          "trace_ms": 145.82645900372881
+        }
+      },
+      "reference_sha256": "f35aa1bf02bf12a51e9522151d36a0888b009441ee1598a4e2b7875b187567b7",
+      "split": "held-out",
+      "variant": "low-resolution"
+    },
+    {
+      "identity": "diamond-ring",
+      "input_sha256": "da476b7c931f5656a01fdfa302d8c58144008eacec334eb44014d02af6f59447",
+      "mask_sha256": "d0aed4ddcd73c4ece25cb2174999c03b0d2ecb16ad184564105ca6d55a432282",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 37.0,
+            "candidate_holes": 30.0,
+            "color_eligible_pixels": 2000.0,
+            "contour_p50_px": 1.4142135623730951,
+            "contour_p95_px": 5.656854249492381,
+            "control_points": 4640.0,
+            "delta_e00_p50": 0.5046867610405286,
+            "delta_e00_p95": 6.0802484089639846,
+            "foreground_iou": 0.8064516129032258,
+            "normalized_segments": 4640.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.9299542963357923,
+            "svg_bytes": 88522.0,
+            "topology": 0.0,
+            "visible_paths": 757.0
+          },
+          "status": "failed",
+          "svg_sha256": "0d2badeecda9f4466cc8f8099c3bdf8141b1c3083f584de442e4dab7483c3b41",
+          "trace_issue": null,
+          "trace_ms": 140.21958400553558
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 37.0,
+            "candidate_holes": 30.0,
+            "color_eligible_pixels": 2000.0,
+            "contour_p50_px": 1.4142135623730951,
+            "contour_p95_px": 5.656854249492381,
+            "control_points": 4640.0,
+            "delta_e00_p50": 0.5046867610405286,
+            "delta_e00_p95": 6.0802484089639846,
+            "foreground_iou": 0.8064516129032258,
+            "normalized_segments": 4640.0,
+            "reference_components": 1.0,
+            "reference_holes": 1.0,
+            "ssim": 0.9299542963357923,
+            "svg_bytes": 88522.0,
+            "topology": 0.0,
+            "visible_paths": 757.0
+          },
+          "status": "failed",
+          "svg_sha256": "0d2badeecda9f4466cc8f8099c3bdf8141b1c3083f584de442e4dab7483c3b41",
+          "trace_issue": null,
+          "trace_ms": 147.4758750118781
+        }
+      },
+      "reference_sha256": "fda20f489c7a5619af5d1690ed42afd6e364ace5ffb1e7d30f975720dbde8e26",
+      "split": "held-out",
+      "variant": "jpeg"
+    },
+    {
+      "identity": "stepped-mark",
+      "input_sha256": "f2a3cceb039cbe3d5e19ddee5450dcbd5eb5af8d393f03bee03216ce8d69aa17",
+      "mask_sha256": "b61455fa4edd7e8a4598f6ad7e639656a6d6b4d2799e1319cff0da75287b393e",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 3674.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 0.0,
+            "control_points": 12.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 1.0,
+            "normalized_segments": 12.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 1.0,
+            "svg_bytes": 328.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "passed",
+          "svg_sha256": "d1a71efe2dfbf6ebe86a9c8c8d0f32764177efe2defcc4b745d8daedd5d42b0d",
+          "trace_issue": null,
+          "trace_ms": 136.21420798881445
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 3674.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 0.0,
+            "control_points": 12.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 1.0,
+            "normalized_segments": 12.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 1.0,
+            "svg_bytes": 328.0,
+            "topology": 1.0,
+            "visible_paths": 1.0
+          },
+          "status": "passed",
+          "svg_sha256": "d1a71efe2dfbf6ebe86a9c8c8d0f32764177efe2defcc4b745d8daedd5d42b0d",
+          "trace_issue": null,
+          "trace_ms": 137.94033399608452
+        }
+      },
+      "reference_sha256": "f2a3cceb039cbe3d5e19ddee5450dcbd5eb5af8d393f03bee03216ce8d69aa17",
+      "split": "held-out",
+      "variant": "alpha"
+    },
+    {
+      "identity": "stepped-mark",
+      "input_sha256": "2bc2980a6c97ebf4f46e6bb9fdbd4a1021648cad741931f64449d499b9a1e422",
+      "mask_sha256": "b61455fa4edd7e8a4598f6ad7e639656a6d6b4d2799e1319cff0da75287b393e",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 3624.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 16.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9818538499264345,
+            "normalized_segments": 16.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9493431988649016,
+            "svg_bytes": 430.0,
+            "topology": 1.0,
+            "visible_paths": 2.0
+          },
+          "status": "failed",
+          "svg_sha256": "6d63651e28fbc4fd9f80e16d034147d1f5997be1fa054c8d36b208172765992c",
+          "trace_issue": null,
+          "trace_ms": 148.37224999791943
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 1.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 3624.0,
+            "contour_p50_px": 0.0,
+            "contour_p95_px": 1.0,
+            "control_points": 16.0,
+            "delta_e00_p50": 0.0,
+            "delta_e00_p95": 0.0,
+            "foreground_iou": 0.9818538499264345,
+            "normalized_segments": 16.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9493431988649016,
+            "svg_bytes": 430.0,
+            "topology": 1.0,
+            "visible_paths": 2.0
+          },
+          "status": "failed",
+          "svg_sha256": "6d63651e28fbc4fd9f80e16d034147d1f5997be1fa054c8d36b208172765992c",
+          "trace_issue": null,
+          "trace_ms": 139.7878749994561
+        }
+      },
+      "reference_sha256": "f2a3cceb039cbe3d5e19ddee5450dcbd5eb5af8d393f03bee03216ce8d69aa17",
+      "split": "held-out",
+      "variant": "low-resolution"
+    },
+    {
+      "identity": "stepped-mark",
+      "input_sha256": "fd92c4f26cbd2cdc680d135675f217c0ac00e0f3bde255446b7bf4297efbbe04",
+      "mask_sha256": "b61455fa4edd7e8a4598f6ad7e639656a6d6b4d2799e1319cff0da75287b393e",
+      "presets": {
+        "none": {
+          "metrics": {
+            "candidate_components": 36.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 3674.0,
+            "contour_p50_px": 2.0,
+            "contour_p95_px": 12.0,
+            "control_points": 1570.0,
+            "delta_e00_p50": 0.894182008845461,
+            "delta_e00_p95": 3.101607230074139,
+            "foreground_iou": 0.8280228758169934,
+            "normalized_segments": 1570.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9113222251947873,
+            "svg_bytes": 27575.0,
+            "topology": 0.0,
+            "visible_paths": 222.0
+          },
+          "status": "failed",
+          "svg_sha256": "0d649e0d81d2389413d1c6ad532e4e249b86bea0d583fee2e6394f27d8fa1a1a",
+          "trace_issue": null,
+          "trace_ms": 145.07149999553803
+        },
+        "polygon": {
+          "metrics": {
+            "candidate_components": 36.0,
+            "candidate_holes": 0.0,
+            "color_eligible_pixels": 3674.0,
+            "contour_p50_px": 2.0,
+            "contour_p95_px": 12.0,
+            "control_points": 1570.0,
+            "delta_e00_p50": 0.894182008845461,
+            "delta_e00_p95": 3.101607230074139,
+            "foreground_iou": 0.8280228758169934,
+            "normalized_segments": 1570.0,
+            "reference_components": 1.0,
+            "reference_holes": 0.0,
+            "ssim": 0.9113222251947873,
+            "svg_bytes": 27575.0,
+            "topology": 0.0,
+            "visible_paths": 222.0
+          },
+          "status": "failed",
+          "svg_sha256": "0d649e0d81d2389413d1c6ad532e4e249b86bea0d583fee2e6394f27d8fa1a1a",
+          "trace_issue": null,
+          "trace_ms": 137.38416600972414
+        }
+      },
+      "reference_sha256": "db1343947078bed78937b242bb974237e3b431dd7b0bfbf65a7179b95d21072f",
+      "split": "held-out",
+      "variant": "jpeg"
+    }
+  ],
+  "config_digests": {
+    "none": "27e4bd50c620e99df7836e771c3c8a87933a6ae1bdc02057319c4cbd7864a59d",
+    "polygon": "4f55509d703b98dc370120e0ae52fae19559dc52576ae2097f704e89c4d4dfcf"
+  },
+  "dependencies": {
+    "pillow": "13.0.0",
+    "resvg-py": "0.5.0",
+    "vtracer": "0.6.15"
+  },
+  "format": 1,
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "python": "3.12.14",
+  "status_by_preset": {
+    "none": {
+      "failed": 8,
+      "needs_review": 2,
+      "passed": 2
+    },
+    "polygon": {
+      "failed": 10,
+      "passed": 2
+    }
+  }
+}
