@@ -5,8 +5,9 @@ This file records the current implementation and verified handoff evidence. See 
 | Target | State | Gate / next action |
 |---|---|---|
 | M00 | implemented and verified locally | [v1 contracts](foundation/contracts-v1.md) at `6365489`. Hosted CI evidence pending. |
-| M01 | implemented and verified locally | [Ingestion handoff](ingestion.md). Private sample and hosted CI evidence pending. |
-| M02–M05 | planned | M02 consumes M01. Follow dependencies in the specification index. |
+| M01 | implemented and verified locally | [Ingestion handoff](ingestion.md) at `7b3ff8f`. The private input parsed locally during M02 verification. Hosted CI evidence pending. |
+| M02 | implemented and verified locally | [Detection handoff](detection.md). Four complete candidates on the private reference. Hosted CI evidence pending. |
+| M03–M05 | planned | M03 consumes M02. Follow dependencies in the specification index. |
 | M07 | planned | Start after M00; parallel benchmark work |
 | M08 | planned | Integrate and validate baseline |
 | M06/M09/M10 | planned | Optional evolution; do not block baseline |
@@ -23,6 +24,14 @@ The schema v1, coordinate and identity helpers, config, typed outcomes and mock 
 ## M01 handoff
 
 2026-11-27. Local implementation based on `6365489`. The locked macOS ARM64 run on Python 3.12.14 passed 95 tests, including 24 ingestion tests covering formats, inventory, background evidence, native bounds, EXIF/alpha, resource limits and typed rejections. Ruff, mypy, the lock check and the M00 fixture drift check passed. The wheel installed into a fresh Python 3.12 environment using the locked ingestion extra and ingested an RGBA PNG through its isolated worker. The optional ingestion extra uses Pillow 13.0.0 and PyMuPDF 1.28.2 under [ADR-004](adr/ADR-004-ingestion-adapters.md). The [M01 task](../tasks/M01-document-intelligence.md) maps coverage to the specification. M02 consumes the released v1 `Document` types through the new adapter. Source files and native parser objects stay behind the artifact store and adapter boundary. The private tennis case was unavailable. Linux sandboxing and dependency distribution review remain open.
+
+## M02 handoff
+
+2026-11-27. Local implementation based on `7b3ff8f`. The locked macOS ARM64 run on Python 3.12.14 passed 113 tests, including 18 M02 checks. The fixed synthetic gate confirmed 25 of 25 instances across six PDF and raster layouts with one-to-one bbox IoU ≥ 0.75. F1 and exact-count accuracy were both 1.00, with zero false positives, false negatives, splits or merges on that set. Ruff, mypy, lock and foundation fixture drift checks passed. A wheel installed in a fresh environment detected four grouped instances in the local synthetic PDF.
+
+The v1 wire schema stays compatible. M03 can consume confirmed native membership and raster masks or consult review candidates. The local diagnostic renders the boxes and saves typed outcomes. A targeted M01 correction tightens smooth cubic stroke extents in the presence of anisotropic transforms, which previously inflated the ring in the demo. Hosted CI remains pending. The synthetic gate covers simple layouts and broader quality measurement belongs to M07. See the [M02 task](../tasks/M02-detection.md) and [detection guide](detection.md).
+
+The private tennis fixture initially returned one review candidate. The first path filled the page and had a thin stroke, so the background heuristic did not register it. Even with the backdrop evidence supplied, glyphs and artwork were fragmented into 14 review candidates. Two independent synthetic regression cases now exercise both failures. The private run returned four confirmed, disjoint instances in visual order with 109, 23, 86 and 33 primary path records. Its first path was shared background. The overlay was visually checked. The private PDF and output images remain local. Native SVG extraction has its own acceptance gate.
 
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.

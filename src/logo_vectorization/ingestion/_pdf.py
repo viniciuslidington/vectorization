@@ -2,6 +2,7 @@
 
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from math import hypot
 from typing import Any, cast
 
 import pymupdf
@@ -122,6 +123,87 @@ class _Path:
     features: frozenset[str]
 
 
+class _StrokeRadii(pymupdf.mupdf.FzDevice2):  # type: ignore[misc]  # SWIG has no base-class stubs.
+    """Capture actual axis radii so anisotropic strokes keep their extent."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.use_virtual_stroke_path()
+        self.radii: list[tuple[float, float]] = []
+
+    def stroke_path(
+        self,
+        ctx: Any,
+        path: Any,
+        stroke: Any,
+        matrix: Any,
+        colorspace: Any,
+        color: Any,
+        alpha: float,
+        color_params: Any,
+    ) -> None:
+        radius = stroke.linewidth / 2
+        self.radii.append(
+            (radius * hypot(matrix.a, matrix.c), radius * hypot(matrix.b, matrix.d))
+        )
+
+
+def _smooth_closed_stroke(details: dict[str, Any]) -> bool:
+    curves = details["items"]
+    if (
+        not curves
+        or details.get("dashes") != "[] 0"
+        or not details.get("width")
+        or any(item[0] != "c" for item in curves)
+        or any(cap not in {0, 1} for cap in details.get("lineCap", ()))
+    ):
+        return False
+    for previous, following in zip(curves, curves[1:] + curves[:1], strict=True):
+        endpoint, start = previous[4], following[1]
+        if endpoint != start:
+            return False
+        incoming, outgoing = endpoint - previous[3], following[2] - start
+        lengths = hypot(incoming.x, incoming.y) * hypot(outgoing.x, outgoing.y)
+        cross = incoming.x * outgoing.y - incoming.y * outgoing.x
+        dot = incoming.x * outgoing.x + incoming.y * outgoing.y
+        if not lengths or abs(cross) > lengths * 1e-8 or dot <= 0:
+            return False
+    return True
+
+
+def _smooth_stroke_bounds(
+    page: pymupdf.Page,
+    paints: list[tuple[str, Any]],
+    paths: dict[int, _Path],
+) -> dict[int, pymupdf.Rect]:
+    smooth = {
+        seq + (path.details["type"] == "fs"): path.details["rect"]
+        for seq, path in paths.items()
+        if _smooth_closed_stroke(path.details)
+    }
+    if not smooth:
+        return {}
+    orders = [seq for seq, (kind, _) in enumerate(paints) if kind == "stroke-path"]
+    device = _StrokeRadii()
+    rotation = page.rotation
+    if rotation:
+        page.set_rotation(0)
+    try:
+        engine = pymupdf.mupdf
+        engine.fz_run_page(page.this, device, engine.FzMatrix(), engine.FzCookie())
+        engine.fz_close_device(device)
+    finally:
+        if rotation:
+            page.set_rotation(rotation)
+    if len(device.radii) != len(orders):
+        return {}
+    return {
+        order: pymupdf.Rect(path.x0 - rx, path.y0 - ry, path.x1 + rx, path.y1 + ry)
+        for order, (rx, ry) in zip(orders, device.radii, strict=True)
+        if rx > 0 and ry > 0 and (path := smooth.get(order)) is not None
+    }
+
+
 def _path_context(
     page: pymupdf.Page, unrotated: pymupdf.Rect, budget: Budget
 ) -> tuple[dict[int, _Path], set[str]]:
@@ -227,11 +309,13 @@ def _normalized(rect: pymupdf.Rect, displayed: pymupdf.Rect) -> BBox:
     )
 
 
-def _background(component: VisualComponent, path: _Path) -> BackgroundEvidence | None:
+def _background(
+    component: VisualComponent, path: _Path, page: pymupdf.Rect
+) -> BackgroundEvidence | None:
     details = path.details
     items, fill = details["items"], details.get("fill")
     if (
-        details["type"] != "f"
+        details["type"] not in {"f", "fs"}
         or details["fill_opacity"] != 1
         or path.features
         or len(items) != 1
@@ -240,8 +324,16 @@ def _background(component: VisualComponent, path: _Path) -> BackgroundEvidence |
         or len(fill) != 3
     ):
         return None
-    x0, y0, x1, y1 = component.bbox.root
-    coverage = (x1 - x0) * (y1 - y0)
+    if (
+        details["type"] == "fs"
+        and details["stroke_opacity"] > 0
+        and details["width"] > 0.01 * min(page.width, page.height)
+    ):
+        return None
+    fill_rect = pymupdf.Rect(items[0][1]) & page
+    for clip in path.clips:
+        fill_rect &= clip
+    coverage = min(1.0, fill_rect.get_area() / page.get_area())
     if coverage < 0.95:
         return None
     return BackgroundEvidence(
@@ -268,6 +360,7 @@ def _inventory(
         raise ingestion_error(ErrorCode.LIMIT_EXCEEDED)
     paths, path_features = _path_context(page, unrotated, budget)
     features.update(path_features)
+    stroke_bounds = _smooth_stroke_bounds(page, paints, paths)
     text = {span["seqno"]: span for span in page.get_texttrace()}
     has_image_paint = any(paint == "fill-image" for paint, _ in paints)
     image_info: dict[tuple[float, ...], deque[dict[str, Any]]] = defaultdict(deque)
@@ -284,7 +377,7 @@ def _inventory(
     for seq, (paint, raw_bbox) in enumerate(paints):
         if paint == "ignore-text" or seq in consumed_strokes:
             continue
-        rect = pymupdf.Rect(raw_bbox)
+        rect = stroke_bounds.get(seq, pymupdf.Rect(raw_bbox))
         paths_record = paths.get(seq)
         metadata: tuple[Option, ...] = ()
         kind, support = ComponentKind.OTHER, Support.UNSUPPORTED
@@ -303,7 +396,9 @@ def _inventory(
                 ):
                     stroke_order = seq + 1
                     consumed_strokes.add(stroke_order)
-                    stroke_rect = pymupdf.Rect(paints[stroke_order][1])
+                    stroke_rect = stroke_bounds.get(
+                        stroke_order, pymupdf.Rect(paints[stroke_order][1])
+                    )
                     if path["fill_opacity"] <= 0:
                         rect = stroke_rect
                     elif path["stroke_opacity"] > 0:
@@ -385,7 +480,7 @@ def _inventory(
         if (
             not components
             and paths_record
-            and (evidence := _background(component, paths_record))
+            and (evidence := _background(component, paths_record, unrotated))
         ):
             backgrounds.append(evidence)
         components.append(component)

@@ -8,6 +8,7 @@ dependencies = ["pydantic>=2.11,<3"]
 
 [project.optional-dependencies]
 ingestion = ["pillow>=12,<14", "pymupdf>=1.26,<2"]
+detection = ["pillow>=12,<14"]
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]

@@ -1,6 +1,6 @@
 # SPEC-02 — Multi-logo instance detection
 
-Target M02 | Depends on M01 | Owner detection/ | Output LogoInstance[] to M03/M07.
+Target M02 | Depends on M01 | Owner detection/ | Output DetectionResult to M03/M07.
 
 ## Requirements
 - DET-01: Infer count and boundaries without user-supplied count, brand names or tennis-specific thresholds. Return zero on genuinely empty supported pages.
