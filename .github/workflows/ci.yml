@@ -1,0 +1,29 @@
+name: Foundation CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.5"
+      - run: uv python install
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked mypy src
+      - run: uv run --locked python scripts/generate_foundation_fixtures.py --check
+      - run: uv run --locked pytest
+      - run: uv build --wheel --out-dir dist
+      - run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/m00-wheel"
+          uv export --quiet --locked --no-dev --no-emit-project --output-file "$RUNNER_TEMP/m00-runtime.txt"
+          uv pip install --python "$RUNNER_TEMP/m00-wheel/bin/python" -r "$RUNNER_TEMP/m00-runtime.txt"
+          uv pip install --no-deps --python "$RUNNER_TEMP/m00-wheel/bin/python" dist/*.whl
+          "$RUNNER_TEMP/m00-wheel/bin/python" -c 'from logo_vectorization.core import Manifest; from logo_vectorization.schemas import schema_path; assert schema_path("contracts").is_file()'

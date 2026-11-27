@@ -23,10 +23,13 @@ Target M00 | No dependencies | Owner core/ and tooling | Consumers all modules.
 
 Page content types: vector, raster, hybrid, empty, unsupported. Routes: native_extraction, raster_tracing, hybrid, needs_review. Quality status: passed, needs_review, failed. Proposed error categories: INVALID_INPUT, LIMIT_EXCEEDED, UNSUPPORTED_FEATURE, DETECTION_AMBIGUOUS, EXTRACTION_FAILED, QUALITY_GATE_FAILED, TIMEOUT, INTERNAL_ERROR. M00 fixes precise enum names and serialization; do not add competing contracts.
 
-## Interface boundary (conceptual; M00 approves exact signatures)
+## Interface boundary
+
+The [v1 contract guide](../docs/foundation/contracts-v1.md) and packaged schema define the implementation. The signatures below show the responsibilities of the stages.
+
 ```python
 parse_document(source, config) -> Document
-detect_logos(page, config) -> list[LogoInstance]
+detect_logos(page, config) -> DetectionResult
 isolate_logo(page, logo, config) -> IsolatedLogo
 extract_vector(isolated, config) -> VectorAsset
 trace_raster(isolated, config) -> VectorAsset
