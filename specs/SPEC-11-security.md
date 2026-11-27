@@ -1,0 +1,10 @@
+# SPEC-11 — Security, limits, privacy and licensing
+
+Applies to all targets. M00 approves initial policy; M01/M04/M05/M08 enforce relevant controls.
+
+- SEC-01: Input untrusted. Check magic bytes, size and format; reject unsupported/encrypted/malformed documents with typed errors. Enforce resource budgets before allocation and during parsing/rendering. Proposed configurable local defaults for validation: 25 MiB input, 20 pages, 25 megapixels decoded raster per page, 2048 px longest preview edge, 120 s per instance, 600 s per document. These are design defaults to calibrate, not tested SLA. Large physical PDF page size alone is not a rejection reason. Limit path/component counts, decompression and memory via approved budgets; sandbox subprocesses with timeout and restricted filesystem/network.
+- SEC-02: Disable active PDF content, scripts, external resource fetching, SVG scripts/events, external href, foreignObject, XML DTD/entities and unsafe CSS URLs; allow only explicitly supported self-contained resources. Validate output against a supported SVG subset. Avoid shell interpolation and path traversal. No unsafe archive extraction.
+- SEC-03: Keep private inputs out of Git and logs; do not store secrets or full source contents in errors. Use controlled output directories, sanitized names and atomic writes. No external data transfer without authorization. In product stage enforce access isolation and deletion/retention policy.
+- SEC-04: Inventory licenses for parser, tracer, geometry, renderer, models/weights, fonts and datasets; record SPDX or actual terms and commercial/distribution implications in ADR. PyMuPDF and Potrace licensing require particular review before proprietary distribution; no license compatibility claim here. Do not redistribute client PDFs or logos without approval. Use synthetic fixtures for public CI.
+
+Acceptance: tests for oversized/invalid inputs, decompression safeguards, malformed XML, external references/scripts, dangerous paths and timeout. Record limitations of sandbox and dependency audit. Any unsafe SVG blocks quality approval. Product deployment requires separate security review.
