@@ -14,12 +14,12 @@ jobs:
         with:
           version: "0.12.5"
       - run: uv python install
-      - run: uv sync --locked
+      - run: uv sync --locked --extra ingestion
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked mypy src
+      - run: uv run --locked --extra ingestion mypy src
       - run: uv run --locked python scripts/generate_foundation_fixtures.py --check
-      - run: uv run --locked pytest
+      - run: uv run --locked --extra ingestion pytest
       - run: uv build --wheel --out-dir dist
       - run: |
           uv venv --python 3.12 "$RUNNER_TEMP/m00-wheel"
