@@ -9,13 +9,15 @@ dependencies = ["pydantic>=2.11,<3"]
 [project.optional-dependencies]
 ingestion = ["pillow>=12,<14", "pymupdf>=1.26,<2"]
 detection = ["pillow>=12,<14"]
+isolation = ["pillow>=12,<14", "pymupdf>=1.26,<2"]
+extraction = ["pymupdf>=1.26,<2"]
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-dev = ["jsonschema>=4.23,<5", "mypy>=1.15,<2", "pytest>=8.3,<10", "ruff>=0.11,<1"]
+dev = ["jsonschema>=4.23,<5", "mypy>=1.15,<2", "pytest>=8.3,<10", "resvg-py>=0.5,<0.6", "ruff>=0.11,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/logo_vectorization"]
@@ -35,4 +37,12 @@ strict = true
 
 [[tool.mypy.overrides]]
 module = ["logo_vectorization.ingestion._pdf", "logo_vectorization.ingestion._worker"]
+disable_error_code = ["no-untyped-call"]
+
+[[tool.mypy.overrides]]
+module = ["logo_vectorization.isolation._crop_worker"]
+disable_error_code = ["no-untyped-call"]
+
+[[tool.mypy.overrides]]
+module = ["logo_vectorization.extraction._pdf"]
 disable_error_code = ["no-untyped-call"]

@@ -3,13 +3,13 @@
 from collections.abc import Mapping
 from pathlib import Path
 from subprocess import DEVNULL, TimeoutExpired, run
-from sys import executable, platform
 from tempfile import TemporaryDirectory, TemporaryFile
 from time import monotonic
 from typing import Protocol
 
 from pydantic import ValidationError
 
+from logo_vectorization._local_worker import worker_command
 from logo_vectorization.core import (
     ArtifactRef,
     Config,
@@ -87,15 +87,6 @@ class MemoryArtifactStore:
         self._data.update((ref.key, data) for ref, data in artifacts.items())
 
 
-def _worker_command() -> tuple[str, ...]:
-    base = (executable, "-I", "-m", "logo_vectorization.ingestion._worker")
-    sandbox = Path("/usr/bin/sandbox-exec")
-    if platform == "darwin" and sandbox.is_file():
-        profile = "(version 1) (allow default) (deny network*) (deny file-write*)"
-        return str(sandbox), "-p", profile, *base
-    return base
-
-
 class IngestionParser:
     def __init__(self, store: ArtifactStore) -> None:
         self._store = store
@@ -134,7 +125,7 @@ class IngestionParser:
                 TemporaryFile() as output,
             ):
                 result = run(
-                    _worker_command(),
+                    worker_command("logo_vectorization.ingestion._worker"),
                     input=request + data,
                     stdout=output,
                     stderr=DEVNULL,

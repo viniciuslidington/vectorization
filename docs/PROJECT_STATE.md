@@ -6,8 +6,10 @@ This file records the current implementation and verified handoff evidence. See 
 |---|---|---|
 | M00 | implemented and verified locally | [v1 contracts](foundation/contracts-v1.md) at `6365489`. Hosted CI evidence pending. |
 | M01 | implemented and verified locally | [Ingestion handoff](ingestion.md) at `7b3ff8f`. The private input parsed locally during M02 verification. Hosted CI evidence pending. |
-| M02 | implemented and verified locally | [Detection handoff](detection.md). Four complete candidates on the private reference. Hosted CI evidence pending. |
-| M03–M05 | planned | M03 consumes M02. Follow dependencies in the specification index. |
+| M02 | implemented and verified locally | [Detection handoff](detection.md) at `9369548`. Four complete candidates on the private reference. Hosted CI evidence pending. |
+| M03 | implemented and verified locally | [Isolation handoff](isolation.md). Private reference routed to native extraction. Hosted CI evidence pending. |
+| M04 | implemented and verified locally | [Native extraction handoff](extraction.md). Four private SVG candidates and independent render comparison. Hosted CI evidence pending. |
+| M05 | planned | Consumes M03 raster isolation. See the specification index. |
 | M07 | planned | Start after M00; parallel benchmark work |
 | M08 | planned | Integrate and validate baseline |
 | M06/M09/M10 | planned | Optional evolution; do not block baseline |
@@ -32,6 +34,18 @@ The schema v1, coordinate and identity helpers, config, typed outcomes and mock 
 The v1 wire schema stays compatible. M03 can consume confirmed native membership and raster masks or consult review candidates. The local diagnostic renders the boxes and saves typed outcomes. A targeted M01 correction tightens smooth cubic stroke extents in the presence of anisotropic transforms, which previously inflated the ring in the demo. Hosted CI remains pending. The synthetic gate covers simple layouts and broader quality measurement belongs to M07. See the [M02 task](../tasks/M02-detection.md) and [detection guide](detection.md).
 
 The private tennis fixture initially returned one review candidate. The first path filled the page and had a thin stroke, so the background heuristic did not register it. Even with the backdrop evidence supplied, glyphs and artwork were fragmented into 14 review candidates. Two independent synthetic regression cases now exercise both failures. The private run returned four confirmed, disjoint instances in visual order with 109, 23, 86 and 33 primary path records. Its first path was shared background. The overlay was visually checked. The private PDF and output images remain local. Native SVG extraction has its own acceptance gate.
+
+## M03 handoff
+
+2026-11-27. Local implementation based on `9369548`. The locked macOS ARM64 run on Python 3.12.14 passed 121 tests, including eight isolation checks. Covered original pixel equality, EXIF orientation, mask retention, local coordinate inverses, safe margins and all four routes. Ruff, mypy, uv lock and foundation fixture checks passed. The installed wheel isolated a raster mark at source resolution in a fresh environment.
+
+The private PDF produced four non-overlapping isolation regions routed to `native_extraction` under both `preserve` and `transparent`. The source selection preserves or omits the shared backdrop as requested. The reports and previews stayed local. The v1 wire schema stays compatible. M04 and M05 consume `IsolatedLogo` and can decode its composite selector with `read_selection`. Embedded image crops use the supported simple placements described in the [isolation guide](isolation.md). Independent SVG and raster reconstruction quality remain downstream gates. See the [M03 task](../tasks/M03-isolation.md).
+
+## M04 handoff
+
+2026-11-27. Local implementation based on `9369548` and the local M03 handoff. The macOS ARM64 run on Python 3.12.14 passed 132 tests, including 11 extraction checks. The installed wheel exported a selected PDF path as SVG in a fresh environment. Tests cover selected versus neighboring paint, opacity, dashes, clipped even-odd geometry, rotation, nested Forms, nonuniform transforms, authorized font outlines and rejected resources. The v1 wire schema stays compatible.
+
+The private reference yielded four standalone editable SVG candidates, both with the original backdrop and with the separately selected backdrop omitted. The unchanged backdrop comparison used PyMuPDF 1.28.2 for the PDF, resvg-py 0.5.0 for SVG and matched canvases with a 960 px longest edge. Mean RGB block SSIM ranged from 0.99750 to 0.99944 and foreground IoU proxy from 0.99775 to 0.99989. The metrics are local diagnostic evidence. Broader quality approval belongs to M07/M08. The private PDF and outputs remain local. See the [extraction guide](extraction.md) and [M04 task](../tasks/M04-native-extraction.md).
 
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.
