@@ -5,6 +5,7 @@ from time import monotonic
 from typing import Protocol
 
 from ..core import (
+    BackgroundPolicy,
     BBox,
     Config,
     DetectionResult,
@@ -54,6 +55,11 @@ class PeerAwareIsolator(Protocol):
 
 type ReferenceBuilder = Callable[
     [Page, IsolatedLogo, VectorAsset, Config], EvaluationReference
+]
+type RasterRetry = Callable[[IsolatedLogo, Config], VectorAsset]
+type FrameClipper = Callable[
+    [LogoInstance, VectorAsset, EvaluationReference, Config],
+    tuple[VectorAsset, EvaluationReference] | None,
 ]
 
 
@@ -106,6 +112,9 @@ class Pipeline:
         reference: ReferenceBuilder,
         evaluator: QualityEvaluator,
         refiner: AssetRefiner | None = None,
+        *,
+        raster_retry: RasterRetry | None = None,
+        frame_clipper: FrameClipper | None = None,
     ) -> None:
         self._parser = parser
         self._detector = detector
@@ -115,6 +124,8 @@ class Pipeline:
         self._reference = reference
         self._evaluator = evaluator
         self._refiner = refiner
+        self._raster_retry = raster_retry
+        self._frame_clipper = frame_clipper
 
     def inspect(
         self, source: SourceInput, config: Config
@@ -248,6 +259,33 @@ class Pipeline:
             reference = self._reference(page, isolated, asset, remaining())
             report = self._evaluator.evaluate(asset, reference, remaining())
             remaining()
+            frame_required = (
+                "closed_frame_requires_contour" in isolated.composition_evidence
+            )
+            if (
+                self._raster_retry is not None
+                and report.status == QualityStatus.FAILED
+                and isolated.route == Route.RASTER_TRACING
+                and isolated.source_ref.artifact.content_type
+                in {"image/jpeg", "image/png"}
+                and (isolated.background == BackgroundPolicy.PRESERVE or frame_required)
+                and isolated.mask is not None
+                and reference.mask == isolated.mask
+                and not any(
+                    option.key.startswith("tracing.") for option in config.options
+                )
+            ):
+                try:
+                    retry = self._raster_retry(isolated, remaining())
+                    retry_report = self._evaluator.evaluate(
+                        retry, reference, remaining()
+                    )
+                    remaining()
+                    if retry_report.status == QualityStatus.PASSED:
+                        asset, report = retry, retry_report
+                except StageError:
+                    # The optional attempt can exhaust a budget or decline an unreliable mask.
+                    pass
             if (
                 refine
                 and isolated.route == Route.RASTER_TRACING
@@ -267,6 +305,37 @@ class Pipeline:
                             asset, report = candidate, candidate_report
                 except Exception:
                     pass
+            if (
+                self._frame_clipper is not None
+                and report.status == QualityStatus.PASSED
+            ):
+                try:
+                    clipped = self._frame_clipper(logo, asset, reference, remaining())
+                    if clipped is not None:
+                        clipped_asset, clipped_reference = clipped
+                        clipped_report = self._evaluator.evaluate(
+                            clipped_asset, clipped_reference, remaining()
+                        )
+                        remaining()
+                        if clipped_report.status == QualityStatus.PASSED:
+                            asset, report = clipped_asset, clipped_report
+                            frame_required = False
+                except StageError:
+                    pass
+            if frame_required and report.status == QualityStatus.PASSED:
+                return InstanceOutcome(
+                    logo_id=logo.id,
+                    status=ProcessingStatus.NEEDS_REVIEW,
+                    issues=(
+                        Issue.create(
+                            ErrorCode.DETECTION_AMBIGUOUS,
+                            Scope.INSTANCE,
+                            Stage.ISOLATION,
+                            logo.id,
+                            severity=Severity.WARNING,
+                        ),
+                    ),
+                )
             status = {
                 QualityStatus.PASSED: ProcessingStatus.APPROVED,
                 QualityStatus.NEEDS_REVIEW: ProcessingStatus.NEEDS_REVIEW,

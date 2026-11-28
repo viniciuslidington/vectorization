@@ -16,6 +16,8 @@ uv run --locked --all-extras pytest -q tests/security
 | SEC-03 | The repository ignores private input and output paths used by the project. Foundation tests reject unsafe artifact addressing. CLI tests exercise controlled directories, symlink rejection and deterministic manifest publication. API tests check same-origin enforcement, bounded uploads, sanitized errors, revocation, cross-workspace resource denial and expiry. Browser cases use synthetic inputs and same-origin requests. |
 | SEC-04 | The dependency and artifact terms are recorded in the [ADR](adr/ADR-006-local-worker-security.md#dependency-and-artifact-terms). The public benchmark fixtures are synthetic and the locked production environment has no model weights. |
 
+Physical export uses the same workspace authorization as the approved SVG download and checks access again before delivery. It validates the SVG subset inside the existing filesystem and network sandbox. The render is limited to one concurrent request, 30 seconds or the configured instance deadline, 128 MiB of output, and 40 million pixels for PNG. The product API regression checks foreign access, invalid margins, PNG bounds, vector output and revocation after job deletion.
+
 ## Advisory checks
 
 The 2026-11-27 advisory checks reported no known findings for the locked production Python packages with pip-audit 2.10.1 and the production npm dependency tree with npm audit. The checks query package advisory services using dependency metadata. Coverage is limited to known advisories in those services and does not enumerate embedded native libraries, host OS updates or new advisories.

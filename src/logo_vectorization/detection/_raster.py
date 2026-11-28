@@ -164,6 +164,96 @@ def page_box(bounds: PixelRect, preview: RasterRef) -> BBox:
     return BBox((max(0.0, x0), max(0.0, y0), min(1.0, x1), min(1.0, y1)))
 
 
+def _paint(
+    draw: ImageDraw.ImageDraw, part: Region, origin: tuple[int, int], fill: int
+) -> None:
+    x, y = origin
+    for run in part.runs:
+        draw.line((run.start - x, run.y - y, run.end - x - 1, run.y - y), fill=fill)
+
+
+def _image_edge_line(part: Region, width: int, height: int) -> bool:
+    x0, y0, x1, y1 = part.bounds
+    return (y1 - y0 == 1 and (y0 == 0 or y1 == height) and x0 == 0 and x1 == width) or (
+        x1 - x0 == 1 and (x0 == 0 or x1 == width) and y0 == 0 and y1 == height
+    )
+
+
+def framed_indices(
+    parts: tuple[Region, ...], canvas: tuple[int, int], deadline: float
+) -> tuple[int, ...]:
+    """Group one inset rectangular frame with the ink it encloses."""
+    width, height = canvas
+    candidates = []
+    for index, part in enumerate(parts):
+        x0, y0, x1, y1 = part.bounds
+        w, h = x1 - x0, y1 - y0
+        if (
+            w >= 0.75 * width
+            and h >= 0.75 * height
+            and min(x0, width - x1) >= max(2, width // 100)
+            and min(y0, height - y1) >= max(2, height // 100)
+            and part.pixel_count < 0.35 * w * h
+        ):
+            candidates.append((w * h, index))
+
+    for _, index in sorted(candidates, reverse=True):
+        if monotonic() >= deadline:
+            raise DetectionLimit(ErrorCode.TIMEOUT)
+        frame = parts[index]
+        x0, y0, x1, y1 = frame.bounds
+        w, h = x1 - x0, y1 - y0
+        mask = Image.new("L", (w, h))
+        _paint(ImageDraw.Draw(mask), frame, (x0, y0), 255)
+        dx, dy = max(1, w // 25), max(1, h // 25)
+        horizontal = ((0, dy), (h - dy, h))
+        vertical = ((0, dx), (w - dx, w))
+        if any(
+            sum(mask.crop((w // 4, start, w - w // 4, end)).getprojection()[0])
+            < 0.95 * (w - 2 * (w // 4))
+            for start, end in horizontal
+        ) or any(
+            sum(mask.crop((start, h // 4, end, h - h // 4)).getprojection()[1])
+            < 0.95 * (h - 2 * (h // 4))
+            for start, end in vertical
+        ):
+            continue
+        try:
+            empty_parts = regions(ImageChops.invert(mask), 64, deadline)
+        except DetectionLimit as error:
+            if error.code == ErrorCode.LIMIT_EXCEEDED:
+                continue
+            raise
+        inside = next(
+            (
+                part
+                for part in empty_parts
+                if part.pixel_count > 0.5 * w * h
+                and 0 < part.bounds[0] < part.bounds[2] < w
+                and 0 < part.bounds[1] < part.bounds[3] < h
+            ),
+            None,
+        )
+        if inside is None:
+            continue
+        interior = Image.new("1", (w, h))
+        _paint(ImageDraw.Draw(interior), inside, (0, 0), 1)
+        members = [index]
+        for other_index, part in enumerate(parts):
+            if other_index == index:
+                continue
+            first = part.runs[0]
+            x, y = first.start - x0, first.y - y0
+            if 0 <= x < w and 0 <= y < h and interior.getpixel((x, y)):
+                members.append(other_index)
+            elif not _image_edge_line(part, width, height):
+                break
+        else:
+            if len(members) > 1:
+                return tuple(members)
+    return ()
+
+
 def encode_mask(
     parts: tuple[Region, ...], preview: RasterRef, deadline: float
 ) -> tuple[RasterRef, bytes]:
@@ -177,10 +267,7 @@ def encode_mask(
     for part in parts:
         if monotonic() >= deadline:
             raise DetectionLimit(ErrorCode.TIMEOUT)
-        for run in part.runs:
-            draw.line(
-                (run.start - x0, run.y - y0, run.end - x0 - 1, run.y - y0), fill=1
-            )
+        _paint(draw, part, (x0, y0), 1)
     buffer = BytesIO()
     result.save(buffer, format="PNG")
     content = buffer.getvalue()

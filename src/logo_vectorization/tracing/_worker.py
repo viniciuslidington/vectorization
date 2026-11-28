@@ -94,7 +94,9 @@ def _nondegenerate(path: str) -> bool:
     )
 
 
-def _trace(request: Request, payload: bytes) -> tuple[bytes, Response]:
+def _trace(
+    request: Request, payload: bytes, mask_payload: bytes = b""
+) -> tuple[bytes, Response]:
     isolated, settings, limits = (
         request.isolated,
         request.settings,
@@ -116,6 +118,7 @@ def _trace(request: Request, payload: bytes) -> tuple[bytes, Response]:
         _cap(resource.RLIMIT_AS, limits.max_worker_rss_bytes or 1024 * 1024 * 1024)
     _cap(resource.RLIMIT_FSIZE, output_limit + 4096)
 
+    mask = None
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         with Image.open(BytesIO(payload), formats=["PNG"]) as image:
@@ -125,7 +128,31 @@ def _trace(request: Request, payload: bytes) -> tuple[bytes, Response]:
             ):
                 raise TraceError(ErrorCode.INVALID_INPUT)
             rgba, color_source = _color(image)
-    indexed = index_crop(rgba, settings)
+        if mask_payload:
+            reference = isolated.mask
+            if reference is None or not reference.artifact.verifies(mask_payload):
+                raise TraceError(ErrorCode.INVALID_INPUT)
+            if reference.width * reference.height > limits.max_decoded_pixels_per_page:
+                raise TraceError(ErrorCode.LIMIT_EXCEEDED)
+            with Image.open(BytesIO(mask_payload), formats=["PNG"]) as image:
+                if image.size != (reference.width, reference.height):
+                    raise TraceError(ErrorCode.INVALID_INPUT)
+                xx, yx, xy, yy, tx, ty = crop.to_page.then(
+                    reference.to_page.inverse()
+                ).coefficients
+                if xx <= 0 or yy <= 0 or yx != 0 or xy != 0:
+                    raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+                mask = (
+                    image.convert("L")
+                    .transform(
+                        rgba.size,
+                        Image.Transform.AFFINE,
+                        (xx, xy, tx, yx, yy, ty),
+                        Image.Resampling.NEAREST,
+                    )
+                    .point([0] * 128 + [255] * 128)
+                )
+    indexed = index_crop(rgba, settings, mask)
     xmin, ymin, width, height = (
         isolated.local_to_page.inverse().bounds(isolated.bbox).root
     )
@@ -217,7 +244,14 @@ def main() -> None:
         data = sys.stdin.buffer.read(cap + 1)
         if len(data) > cap:
             raise TraceError(ErrorCode.LIMIT_EXCEEDED)
-        svg, result = _trace(request, data)
+        if request.mask_bytes:
+            if request.mask_bytes >= len(data):
+                raise TraceError(ErrorCode.INVALID_INPUT)
+            svg, result = _trace(
+                request, data[: -request.mask_bytes], data[-request.mask_bytes :]
+            )
+        else:
+            svg, result = _trace(request, data)
     except TraceError as error:
         result, svg = Response(code=error.code), b""
     except (MemoryError, Image.DecompressionBombError, Image.DecompressionBombWarning):

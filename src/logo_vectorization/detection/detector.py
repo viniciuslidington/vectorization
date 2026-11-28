@@ -35,6 +35,7 @@ from logo_vectorization.core.interfaces import ArtifactResolver
 from . import _raster
 from ._geometry import (
     DetectionLimit,
+    Group,
     Options,
     Shape,
     area,
@@ -45,6 +46,7 @@ from ._geometry import (
 
 _VECTOR = Producer(name="native_spacing", version="2")
 _RASTER = Producer(name="preview_foreground_spacing", version="1")
+RASTER_FRAME_METHOD = Producer(name="preview_raster_frame", version="1")
 _INVENTORY = TypeAdapter(tuple[VisualComponent, ...])
 
 
@@ -332,7 +334,16 @@ class BaselineDetector:
             )
             for region in regions
         )
-        groups = group_shapes(shapes, page.width, page.height, options, deadline)
+        frame = (
+            _raster.framed_indices(regions, foreground.size, deadline)
+            if page.native_units == "pixel"
+            else ()
+        )
+        groups = (
+            (Group(frame, False),)
+            if frame
+            else group_shapes(shapes, page.width, page.height, options, deadline)
+        )
         if len(groups) * len(components) > options.max_pairs:
             raise DetectionLimit(ErrorCode.LIMIT_EXCEEDED)
         bboxes = tuple(
@@ -369,7 +380,13 @@ class BaselineDetector:
             )
             candidates.append(
                 _candidate(
-                    page, exclusive, shared, bbox, _RASTER, review=review, mask=mask
+                    page,
+                    exclusive,
+                    shared,
+                    bbox,
+                    RASTER_FRAME_METHOD if frame else _RASTER,
+                    review=review,
+                    mask=mask,
                 )
             )
         result = _result(page, tuple(candidates))

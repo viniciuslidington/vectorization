@@ -29,6 +29,7 @@ class Request(WireModel):
     isolated: IsolatedLogo
     config: Config
     settings: Settings
+    mask_bytes: int = Field(default=0, ge=0)
 
 
 class Response(WireModel):

@@ -15,7 +15,7 @@ export type PageView = {
   height: number;
   preview_url: string | null;
   strategies: { origin_id: string; route: string }[];
-  detection: { instances: { id: string; bbox: Box; status: string }[] };
+  detection: { instances: { id: string; bbox: Box; status: string; method?: { name: string } }[] };
 };
 export type DocumentView = {
   id: string;
@@ -31,9 +31,14 @@ export type Result = {
   asset_url: string | null;
   outcome: {
     status: string;
-    asset: { strategy: string; view_box: Box } | null;
+    asset: { strategy: string; view_box: Box; provenance: { key: string; value: unknown }[] } | null;
     issues: Issue[];
-    report: { status: string; issues: Issue[]; critical_failures: Issue[] } | null;
+    report: {
+      status: string;
+      issues: Issue[];
+      critical_failures: Issue[];
+      metrics: { name: string; value: number | null; limit: { bound: number } | null }[];
+    } | null;
   };
 };
 export type Job = {
@@ -47,11 +52,24 @@ export type Job = {
   bundle_url: string | null;
   issue: Issue | null;
 };
+export type PrintLayout = {
+  width_mm: number;
+  height_mm: number;
+  margin_mm: number;
+  format: "pdf" | "png" | "svg";
+  dpi: 150 | 300;
+};
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
     super(message);
   }
+}
+
+export function requestErrorMessage(cause: unknown) {
+  return cause instanceof ApiError
+    ? cause.message
+    : "Não foi possível comunicar com o serviço local.";
 }
 
 export async function request(path: string, token?: string, options: RequestInit = {}): Promise<Response> {
@@ -71,8 +89,10 @@ export async function request(path: string, token?: string, options: RequestInit
     LIMIT_EXCEEDED: "O arquivo ou a operação excedeu o limite local.",
     UNSUPPORTED_FEATURE: "O arquivo contém um formato ou recurso incompatível.",
     INVALID_INPUT: "O arquivo enviado é inválido.",
+    INVALID_REQUEST: "Confira os valores informados e tente novamente.",
     INVALID_SELECTION: "A seleção não corresponde às regiões detectadas.",
     CAPACITY: "A capacidade local está ocupada. Aguarde ou remova um resultado anterior.",
+    PRINT_FAILED: "Não foi possível gerar o arquivo para impressão.",
   };
   throw new ApiError(response.status, code, messages[code] ?? "Não foi possível concluir a operação.");
 }

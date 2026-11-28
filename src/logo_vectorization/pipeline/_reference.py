@@ -31,6 +31,7 @@ from ..core import (
     local_to_page,
 )
 from ..evaluation import RENDERER
+from ..extraction._protocol import Request
 from ..ingestion.parser import ArtifactStore
 from ..isolation import PaintRole, read_selection
 
@@ -58,6 +59,8 @@ def _render_pdf(
     logo: IsolatedLogo,
     config: Config,
     size: tuple[int, int],
+    *,
+    without_backdrop: bool,
 ) -> bytes:
     source = logo.source_ref
     limit = config.limits
@@ -70,6 +73,11 @@ def _render_pdf(
     ):
         raise _issue(logo, ErrorCode.INVALID_INPUT)
     width, height = size
+    request = (
+        Request(logo=logo, config=config).model_dump_json().encode()
+        if without_backdrop
+        else b""
+    )
     max_output = min(
         5 * width * height + 4096,
         limit.max_decompressed_bytes_per_document or 256 * 1024**2,
@@ -88,9 +96,10 @@ def _render_pdf(
                     str(limit.max_input_bytes),
                     str(limit.max_worker_rss_bytes or 1024**3),
                     str(max_output),
+                    str(len(request)),
                     *map(str, logo.bbox.root),
                 ),
-                input=data,
+                input=request + data,
                 stdout=output,
                 stderr=DEVNULL,
                 cwd=directory,
@@ -161,11 +170,12 @@ def make_reference(
     )
     size = (max(1, round(width * scale)), max(1, round(height * scale)))
     raster, mask = logo.crop, logo.mask
-    if logo.route == Route.NATIVE_EXTRACTION and not any(
-        paint.role == PaintRole.REMOVED_BACKDROP
-        for paint in read_selection(logo).paints
-    ):
-        png = _render_pdf(store, logo, config, size)
+    if logo.route == Route.NATIVE_EXTRACTION:
+        without_backdrop = any(
+            paint.role == PaintRole.REMOVED_BACKDROP
+            for paint in read_selection(logo).paints
+        )
+        png = _render_pdf(store, logo, config, size, without_backdrop=without_backdrop)
         pixel_to_page = local_to_page(
             Frame.CROP_PIXELS, Bounds((0, 0, *size)), logo.bbox
         )
@@ -186,7 +196,14 @@ def make_reference(
             with Image.open(BytesIO(png), formats=["PNG"]) as image:
                 if image.size != size:
                     raise _issue(logo, ErrorCode.INVALID_INPUT)
-                annotated = _backdrop_mask(page, logo, image.convert("RGBA"))
+                original = image.convert("RGBA")
+                annotated: bytes | None
+                if without_backdrop:
+                    alpha = BytesIO()
+                    original.getchannel("A").save(alpha, format="PNG")
+                    annotated = alpha.getvalue()
+                else:
+                    annotated = _backdrop_mask(page, logo, original)
             if annotated is not None:
                 mask = _publish(store, annotated, raster)
     return EvaluationReference(

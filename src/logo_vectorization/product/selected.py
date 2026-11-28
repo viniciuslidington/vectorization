@@ -23,6 +23,7 @@ from ..core import (
     VectorAsset,
     VisualComponent,
 )
+from ..detection import RASTER_FRAME_METHOD
 from ..evaluation._svg import inspect_svg
 from ..ingestion import MemoryArtifactStore
 from ..pipeline import baseline_pipeline
@@ -167,7 +168,7 @@ def process_region(
     options["isolation.background"] = Option(
         key="isolation.background", value=region.background.value
     )
-    if edited:
+    if edited or logo.method == RASTER_FRAME_METHOD:
         options["isolation.margin"] = Option(key="isolation.margin", value=0.0)
     effective = config.model_copy(
         update={"options": tuple(sorted(options.values(), key=lambda item: item.key))}

@@ -30,6 +30,7 @@ from logo_vectorization.core import (
     local_to_page,
     pixel_bounds,
 )
+from logo_vectorization.detection import RASTER_FRAME_METHOD
 
 from ._crop import Crop, CropError, CropRequest, IsolationArtifacts, create_crop
 from ._selection import PaintRole, make_selector
@@ -476,11 +477,14 @@ class BaselineIsolator:
                     and not omit
                     and not crop.transparent_border
                 ):
-                    background = BackgroundPolicy.NEEDS_REVIEW
-                    evidence.append("baked_background_requires_review")
-                    issues.append(
-                        _issue(logo, ErrorCode.DETECTION_AMBIGUOUS, review=True)
-                    )
+                    if logo.method == RASTER_FRAME_METHOD:
+                        evidence.append("closed_frame_requires_contour")
+                    else:
+                        background = BackgroundPolicy.NEEDS_REVIEW
+                        evidence.append("baked_background_requires_review")
+                        issues.append(
+                            _issue(logo, ErrorCode.DETECTION_AMBIGUOUS, review=True)
+                        )
             except (CropError, StageError) as error:
                 code = error.code if isinstance(error, CropError) else error.issue.code
                 evidence.append("original_raster_crop_unavailable")

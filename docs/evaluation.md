@@ -24,6 +24,8 @@ uv run --locked --all-extras python benchmarks/m07/run.py --split held-out --see
 
 Reference and SVG transforms are validated before rendering. Changes of crop, translation, rotation, or an intrinsic viewport that disagrees with its viewBox require review or fail the supported SVG check. The evaluation raster may use a fixed axis-aligned resampling with Pillow Lanczos. An ICC-tagged reference is converted to sRGB using relative colorimetric intent. The caller supplies the pinned resvg version and canvas dimensions. If either image has transparency, the evaluator includes black and white compositing backgrounds in addition to up to 16 supplied colors. Unsupported hybrids and references without an independent raster require review.
 
+When isolation explicitly removes a native PDF backdrop, the reference worker replays the selected PDF paint directly into an RGBA pixmap. Its alpha channel supplies the foreground mask in the same pixel grid. The evaluator compares this source render with the independently rasterized SVG on the existing quality gates.
+
 `passed` requires every mandatory metric to be measurable and within its bound. `failed` records a measured gate breach, a critical topology or foreground loss, or an unsafe SVG. `needs_review` records unmet prerequisites, an unsupported comparison, unreadable evidence or producer diagnostics when measurable gates have not failed. An unmeasured required metric carries its reason. M08 can use the status directly as an approval gate.
 
 ## Measurement policy

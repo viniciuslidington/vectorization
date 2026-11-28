@@ -2,6 +2,7 @@ from io import BytesIO
 from uuid import uuid4
 
 import pymupdf
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -570,6 +571,122 @@ def test_app02_edited_transparent_raster_rebuilds_the_crop():
         assert processed["asset_url"] is not None
 
 
+def test_app02_transparent_native_pdf_exports_without_the_page_backdrop():
+    from xml.etree import ElementTree
+
+    from logo_vectorization.evaluation._svg import render_svg
+
+    with pymupdf.open() as pdf:
+        source = pdf.new_page(width=240, height=160)
+        source.draw_rect(source.rect, color=None, fill=(0, 0, 0))
+        ring = source.new_shape()
+        ring.draw_rect((70, 30, 170, 130))
+        ring.draw_rect((95, 55, 145, 105))
+        ring.finish(color=None, fill=(1, 0, 0), even_odd=True)
+        ring.commit()
+        source.draw_rect((77, 67, 89, 93), color=None, fill=(0, 0, 0))
+        data = pdf.tobytes()
+
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        auth = workspace(client)
+        document = upload(client, auth, data).json()
+        (region,) = document["selection"]["regions"]
+        selection = client.put(
+            f"/v1/documents/{document['id']}/selection",
+            json={
+                "expected_revision": 0,
+                "regions": [dict(draft(region), background="transparent")],
+            },
+            headers=auth,
+        )
+        assert selection.status_code == 200, selection.text
+        job = await_job(
+            client, auth, start_job(client, auth, document["id"], 1).json()["id"]
+        )
+        (processed,) = job["regions"]
+        assert processed["outcome"]["status"] == "approved", processed["outcome"]
+        asset = client.get(processed["asset_url"], headers=auth)
+        assert asset.status_code == 200
+        svg = render_svg(ElementTree.fromstring(asset.content), (100, 100))
+        png = client.post(
+            processed["asset_url"] + "/print",
+            headers=auth,
+            json={"width_mm": 50, "height_mm": 50, "dpi": 150, "format": "png"},
+        )
+        assert png.status_code == 200
+        with Image.open(BytesIO(png.content)) as printed:
+            for image in (svg.convert("RGBA"), printed.convert("RGBA")):
+                w, h = image.size
+                assert image.getpixel((w // 2, h // 2))[3] == 0
+                assert image.getpixel((w // 6, h // 2)) == (0, 0, 0, 255)
+                assert image.getpixel((w // 2, h // 6)) == (255, 0, 0, 255)
+
+
+def test_print_requires_an_owned_approved_asset_and_valid_dimensions():
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        owner, outsider = workspace(client), workspace(client)
+        document = upload(client, owner, four_logos()).json()
+        identifier = document["id"]
+        regions = [
+            {**draft(region), "enabled": index == 0}
+            for index, region in enumerate(document["selection"]["regions"])
+        ]
+        updated = client.put(
+            f"/v1/documents/{identifier}/selection",
+            json={"expected_revision": 0, "regions": regions},
+            headers=owner,
+        ).json()
+        job = await_job(
+            client,
+            owner,
+            start_job(client, owner, identifier, updated["revision"]).json()["id"],
+        )
+        (result,) = job["regions"]
+        asset = result["asset_url"]
+        assert asset is not None
+        endpoint = f"{asset}/print"
+        layout = {"width_mm": 400, "height_mm": 600, "format": "pdf"}
+        assert client.post(endpoint, json=layout, headers=outsider).status_code == 404
+        assert (
+            client.post(
+                f"/v1/jobs/{job['id']}/assets/{uuid4()}/print",
+                json=layout,
+                headers=owner,
+            ).status_code
+            == 404
+        )
+        margin = client.post(endpoint, json={**layout, "margin_mm": 200}, headers=owner)
+        assert margin.status_code == 422
+        oversized = client.post(
+            endpoint, json={**layout, "width_mm": 1000, "format": "png"}, headers=owner
+        )
+        assert oversized.status_code == 422
+        assert oversized.json()["error"]["code"] == "LIMIT_EXCEEDED"
+        response = client.post(
+            endpoint, json={**layout, "margin_mm": 10}, headers=owner
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["Content-Type"] == "application/pdf"
+        with pymupdf.open(stream=response.content, filetype="pdf") as export:
+            page = export[0]
+            assert abs(page.rect.width * 25.4 / 72 - 400) < 0.01
+            assert abs(page.rect.height * 25.4 / 72 - 600) < 0.01
+            assert page.get_drawings() and not page.get_images()
+            pixels = page.get_pixmap(matrix=pymupdf.Matrix(0.1, 0.1), alpha=True)
+            assert pixels.pixel(0, 0)[3] == 0
+            assert pixels.pixel(pixels.width // 2, pixels.height // 2)[3] == 255
+        png = client.post(
+            endpoint, json={**layout, "format": "png", "dpi": 150}, headers=owner
+        )
+        assert png.status_code == 200, png.text
+        assert png.headers["Content-Type"] == "image/png"
+        with Image.open(BytesIO(png.content)) as image:
+            assert image.size == (2362, 3543)
+            assert all(abs(dpi - 150) < 0.02 for dpi in image.info["dpi"])
+        assert client.delete(f"/v1/jobs/{job['id']}", headers=owner).status_code == 204
+        assert client.post(endpoint, json=layout, headers=owner).status_code == 404
+
+
 def test_app02_can_deliver_an_svg_larger_than_the_source_byte_limit():
     from PIL import ImageDraw
 
@@ -594,6 +711,85 @@ def test_app02_can_deliver_an_svg_larger_than_the_source_byte_limit():
         asset = client.get(processed["asset_url"], headers=auth)
         assert asset.status_code == 200
         assert len(asset.content) > len(original)
+
+
+@pytest.mark.parametrize("background", ["preserve", "transparent"])
+def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
+    background,
+):
+    from hashlib import sha256
+    from xml.etree import ElementTree as ET
+
+    from PIL import ImageDraw
+
+    from logo_vectorization.evaluation._svg import render_svg
+
+    image = Image.new("RGB", (300, 400), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((10, 12, 289, 387), radius=22, outline="black", width=7)
+    draw.rectangle((76, 145, 218, 240), fill="black")
+    draw.line((0, 0, 299, 0), fill="black")
+    png = BytesIO()
+    image.save(png, format="PNG")
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        auth = workspace(client)
+        response = upload(client, auth, png.getvalue())
+        assert response.status_code == 201, response.text
+        document = response.json()
+        (region,) = document["selection"]["regions"]
+        assert region["enabled"]
+        assert region["bbox"] == pytest.approx(
+            [10 / 300, 12 / 400, 290 / 300, 388 / 400]
+        )
+        selection = client.put(
+            f"/v1/documents/{document['id']}/selection",
+            json={
+                "expected_revision": 0,
+                "regions": [dict(draft(region), background=background)],
+            },
+            headers=auth,
+        )
+        assert selection.status_code == 200, selection.text
+        job = await_job(
+            client,
+            auth,
+            start_job(
+                client, auth, document["id"], selection.json()["revision"]
+            ).json()["id"],
+        )
+        (processed,) = job["regions"]
+        assert processed["outcome"]["asset"]["view_box"] == pytest.approx(
+            [0, 0, 280, 376]
+        )
+        asset = client.get(processed["asset_url"], headers=auth)
+        assert asset.status_code == 200
+        assert (
+            processed["outcome"]["asset"]["svg"]["sha256"]
+            == sha256(asset.content).hexdigest()
+        )
+        layout = {"width_mm": 70, "height_mm": 94, "dpi": 150}
+        endpoint = processed["asset_url"] + "/print"
+        sized = client.post(endpoint, headers=auth, json={**layout, "format": "svg"})
+        assert sized.status_code == 200, sized.text
+        assert sized.headers["Content-Type"] == "image/svg+xml"
+        root = ET.fromstring(sized.content)
+        assert (root.get("width"), root.get("height")) == ("70mm", "94mm")
+        png = client.post(endpoint, headers=auth, json={**layout, "format": "png"})
+        assert png.status_code == 200
+        with Image.open(BytesIO(png.content)) as printed:
+            for rendered in (
+                render_svg(ET.fromstring(asset.content), (280, 376)),
+                render_svg(root, (280, 376)),
+                printed.convert("RGBA"),
+            ):
+                w, h = rendered.size
+                assert all(
+                    rendered.getpixel((x, y))[3] == 0
+                    for x in (2, w - 3)
+                    for y in (2, h - 3)
+                )
+                assert rendered.getpixel((w // 2, h // 5)) == (255, 255, 255, 255)
+                assert rendered.getpixel((w // 2, h // 2)) == (0, 0, 0, 255)
 
 
 def test_app02_expanding_opaque_raster_retains_its_unchanged_foreground_mask():

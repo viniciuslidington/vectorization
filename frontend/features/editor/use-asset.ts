@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { request } from "./api";
+import { request } from "../../lib/api";
 
 type AssetRequest = {
   path: string | null | undefined;
   token: string | null;
   url?: string;
+  blob?: Blob;
   error?: string;
 };
 
@@ -25,7 +26,7 @@ export function useAsset(path: string | null | undefined, token: string | null) 
       .then((blob) => {
         if (controller.signal.aborted) return;
         url = URL.createObjectURL(blob);
-        setAsset({ path, token, url });
+        setAsset({ path, token, url, blob });
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
@@ -40,6 +41,7 @@ export function useAsset(path: string | null | undefined, token: string | null) 
 
   return {
     url: matches ? asset.url ?? null : null,
+    blob: matches ? asset.blob ?? null : null,
     error: matches ? asset.error ?? null : null,
   };
 }

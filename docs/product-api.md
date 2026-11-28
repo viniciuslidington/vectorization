@@ -36,6 +36,24 @@ uv run --locked --all-extras logo-vectorize-api --editor frontend/out
 
 Open [the local editor](http://127.0.0.1:8765). Choose a PDF, PNG, JPEG or WebP. Select a page and a region, edit its bounds as percentages of the page or split or merge regions, and set its background policy. Review the checkboxes for the regions to process. The editor validates and saves typed bounds and selection changes before queuing a job. A job accepts up to 64 selected regions. Compare an approved SVG with the original selected area, switch the preview background, or download the SVG or ZIP with its manifest. Review and failed regions appear in the job status. Remove the previous result to start another job on the same document.
 
+The editor shows four steps: **Enviar**, **Ajustar**, **Vetorizar** and **Baixar**. The crop settings in **Ajustar** define which area of the source page is vectorized. Export dimensions are configured in **Baixar**. A processing dialog shows the number of processed regions, offers cancellation, and can be reopened with **Ver processamento** after dismissing it. When approved logos are available, the dialog closes and each approved result offers **Exportar com tamanho**. A result without an approved logo stays in the dialog and offers **Voltar aos ajustes**, selecting the region that needs attention when available.
+
+**Fundo da região** controls how the source background is handled during vectorization. **Manter fundo** keeps the background that is part of the region. **Solicitar transparência** requires a background the engine can reliably separate or existing source transparency. **Revisar fundo** holds the region for review. **Fundo da prévia** applies to the comparison display.
+
+For a native PDF, **Solicitar transparência** can omit a confirmed separate page backdrop while preserving the artwork, including black shapes belonging to the logo. The approved SVG and its PNG exports retain transparent areas. Apply the policy to each relevant region before processing. After editing or saving a new selection, the results panel identifies downloads from the previous run. Use **Remover resultado**, then **Processar seleção**, to apply the new settings.
+
+**Os limites do logo precisam de revisão** indicates an unresolved boundary or a requested background removal the engine could not verify. Check that the crop includes the complete logo and excludes unrelated elements. For raster images with an incorporated background, try **Manter fundo** or use a PNG with existing transparency.
+
+Select a region and choose **Desenhar recorte** to mark it directly on the page preview. Drag from one corner to the opposite corner. The edited region is enabled for processing, and **Salvar seleção** or **Processar seleção** saves its bounds. The numeric boundary controls provide the same adjustment using the keyboard. For a raster page with a single region, **Usar imagem inteira** can select the full source image. The processing dialog distinguishes boundary review from quality review and shows relevant similarity or geometry measurements when they are available.
+
+If the detector identifies a closed outer frame, the preview reports **Moldura externa detectada** and selects the framed content automatically. The tracing pipeline can clip approved artwork to the detected outer contour, preserving the frame and its interior. When the clipped output passes evaluation, the export panel reports **Recorte pela moldura aplicado**. The transparent corners are carried into the original-size SVG and the sized exports. **Solicitar transparência** on an opaque framed region requires a passing contour clip, and an ambiguous result stays in review.
+
+Choose **Exportar com tamanho** for an approved logo. In **Tamanho da página**, select A2 in portrait or landscape, or choose **Personalizado** to enter page dimensions from 1 to 200 cm, in increments of 0.1 cm. The logo is centered and scaled proportionally to fit inside the page. A single optional margin applies on all four sides and defaults to zero. **Baixar PDF vetorial** creates a PDF with the selected page size. **Baixar SVG com tamanho** creates a vector SVG with intrinsic width and height in millimeters and the same proportional placement. **Baixar PNG para impressão** creates a PNG with a transparent canvas and 300 DPI by default or 150 DPI, recorded in its density metadata. A 40 × 60 cm page at 300 DPI exports as 4724 × 7087 px. Print PNGs are limited to 8192 px per side and 40 million pixels. You can download the same approved logo at another size without processing it again.
+
+The print preview shows the approved logo within a scaled sheet and marks the margin on each edge. Changing the page size or margin updates this preview immediately.
+
+For a PNG sized directly in pixels, expand **PNG em pixels**, enter **Largura em px** or **Altura em px**, and select **Baixar PNG**. The editor calculates the other side from the approved SVG's aspect ratio, rounding to whole pixels. Both sides must be between 1 and 4096 px. The default is 1024 px on the longest side. The browser renders this PNG at the chosen size and preserves its transparency independently of the preview background.
+
 The editor holds its bearer token in the current tab's memory. Reloading the tab starts a new session. Use **Encerrar sessão** to explicitly delete the workspace. The service also expires workspaces and clears them when the process restarts. The export's entry page and Next build assets are served by FastAPI on the same loopback origin. Uploads and artifacts remain behind the authenticated API.
 
 Run the acceptance suite after building the frontend. Playwright launches its own local service on port 8766 and generates a synthetic PDF.
@@ -47,6 +65,10 @@ npm --prefix frontend test
 
 To use an installed Google Chrome, run `PLAYWRIGHT_CHANNEL=chrome npm --prefix frontend test`. See the [M10 task](../tasks/M10-product.md) for requirement coverage.
 
+The Next.js route and global styles live in `frontend/app`. Editor panels, selection state, job polling and editor styles live in `frontend/features/editor`. Its `export` folder contains the print and pixel export controls, and `frontend/lib/api.ts` defines the local HTTP client and browser-facing contracts.
+
+The editor uses Material UI 9.6.0 with Emotion. `frontend/app/material-provider.tsx` installs the Next.js App Router cache provider, and `frontend/app/theme.ts` defines the Geist typography, palette and reusable component styles. Use MUI for standard buttons, surfaces, form controls, alerts and progress. The processing overlay uses the browser's native dialog for focus and keyboard behavior, with MUI controls inside. [MUI App Router integration](https://mui.com/material-ui/integrations/nextjs/)
+
 ## Processing and delivery contract
 
 | Operation | Request and response |
@@ -56,8 +78,11 @@ To use an installed Google Chrome, run `PLAYWRIGHT_CHANNEL=chrome npm --prefix f
 | `POST /v1/jobs/{id}/cancel` | Cancels a queued or running job. A running engine stage can reach its next safe boundary. |
 | `DELETE /v1/jobs/{id}` | Removes job metadata and downloadable artifacts. |
 | `GET /v1/jobs/{id}/assets/{region_id}` | Downloads a verified, approved standalone SVG when the job is completed or partial. |
+| `POST /v1/jobs/{id}/assets/{region_id}/print` | Takes JSON with integer `width_mm` and `height_mm` from 10 to 2000, optional `margin_mm` (default 0), `format` (`pdf` or `png`), and optional `dpi` (150 or 300, default 300). Returns a single-page PDF or PNG attachment derived from the owning workspace's approved SVG. |
 | `GET /v1/jobs/{id}/bundle` | Downloads a ZIP containing approved SVG files and `manifest.json`. |
 
 A job captures the authorized selection revision, origins and background policy before queuing. Enabling a region leaves the existing engine gates in force. Native edits that bisect a paint operation require review. Raster edits rebuild the source crop. A single fully contained foreground mask stays in its original affine frame. An opaque crop with insufficient foreground evidence can require review. A repeated idempotency key refers to the same captured request while that job exists. Changing its revision returns 409. Document deletion or workspace expiry withdraws job and artifact access.
 
 The local worker processes one job at a time and bounds both active requests and retained outputs. It preserves per-region failures and delivers successful regions in a partial job. Cancellation withholds downloadable results. The bundle manifest includes the selection provenance, source and base configuration digests, region outcomes with effective configuration digests and approved file digests. Download names are generated from server IDs.
+
+Physical export uses one bounded sandboxed renderer at a time. Its worker validates the SVG subset, passes the SVG as data to the [Typst PDF renderer](https://pypi.org/project/typst/0.15.2/), and uses the existing resvg renderer and Pillow for PNG. The endpoint reads the same approved asset as the SVG download and rechecks access before returning the result. Generated print files are returned to the caller on demand.

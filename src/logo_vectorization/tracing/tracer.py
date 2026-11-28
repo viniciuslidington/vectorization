@@ -52,6 +52,16 @@ class VTracerRasterTracer:
         self._artifacts = artifacts
 
     def trace_raster(self, isolated: IsolatedLogo, config: Config) -> VectorAsset:
+        return self._trace(isolated, config, use_mask=False)
+
+    def trace_raster_with_mask(
+        self, isolated: IsolatedLogo, config: Config
+    ) -> VectorAsset:
+        return self._trace(isolated, config, use_mask=True)
+
+    def _trace(
+        self, isolated: IsolatedLogo, config: Config, *, use_mask: bool
+    ) -> VectorAsset:
         crop = isolated.crop
         if (
             isolated.route != Route.RASTER_TRACING
@@ -61,10 +71,23 @@ class VTracerRasterTracer:
             raise StageError(_issue(isolated, ErrorCode.UNSUPPORTED_FEATURE))
         try:
             settings = Settings.from_config(config)
+            mask = None
+            if use_mask:
+                if (
+                    isolated.mask is None
+                    or isolated.mask.artifact.content_type != "image/png"
+                ):
+                    raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+                mask = isolated.mask.artifact
+                settings = settings.model_copy(
+                    update={"max_colors": 16, "mode": "none"}
+                )
             selection = read_selection(isolated)
             if not selection.paints:
                 raise TraceError(ErrorCode.INVALID_INPUT)
-            svg, report = self._run(isolated, crop.artifact, config, settings)
+            svg, report = self._run(
+                isolated, crop.artifact, config, settings, mask=mask
+            )
         except TraceError as error:
             raise StageError(_issue(isolated, error.code)) from None
         except StageError as error:
@@ -110,6 +133,8 @@ class VTracerRasterTracer:
                     value=isolated.mask.artifact.sha256,
                 )
             )
+        if use_mask:
+            provenance.append(Option(key="tracing.mask_preserving", value=True))
         issues = isolated.issues
         if report.palette_review:
             issues += (
@@ -144,6 +169,8 @@ class VTracerRasterTracer:
         crop: ArtifactRef,
         config: Config,
         settings: Settings,
+        *,
+        mask: ArtifactRef | None = None,
     ) -> tuple[bytes, Response]:
         limits = config.limits
         cap = limits.max_decompressed_bytes_per_document or 256 * 1024 * 1024
@@ -154,8 +181,25 @@ class VTracerRasterTracer:
             raise TraceError(ErrorCode.LIMIT_EXCEEDED)
         if not crop.verifies(payload):
             raise TraceError(ErrorCode.INVALID_INPUT)
+        mask_payload = b""
+        if mask is not None:
+            mask_cap = min(cap - len(payload), limits.max_raster_artifact_bytes)
+            if mask_cap <= 0 or (
+                mask.size_bytes is not None and mask.size_bytes > mask_cap
+            ):
+                raise TraceError(ErrorCode.LIMIT_EXCEEDED)
+            mask_payload = self._artifacts.read(mask, max_bytes=mask_cap)
+            if len(mask_payload) > mask_cap:
+                raise TraceError(ErrorCode.LIMIT_EXCEEDED)
+            if not mask_payload or not mask.verifies(mask_payload):
+                raise TraceError(ErrorCode.INVALID_INPUT)
         header = (
-            Request(isolated=isolated, config=config, settings=settings)
+            Request(
+                isolated=isolated,
+                config=config,
+                settings=settings,
+                mask_bytes=len(mask_payload),
+            )
             .model_dump_json()
             .encode()
             + b"\n"
@@ -167,7 +211,7 @@ class VTracerRasterTracer:
             ):
                 result = run(
                     worker_command("logo_vectorization.tracing._worker"),
-                    input=header + payload,
+                    input=header + payload + mask_payload,
                     stdout=output,
                     stderr=DEVNULL,
                     cwd=directory,

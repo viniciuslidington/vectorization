@@ -27,11 +27,13 @@ from .contracts import (
     ErrorEnvelope,
     JobStart,
     JobView,
+    PrintRequest,
     Selection,
     SelectionWrite,
     WorkspaceAccess,
 )
 from .jobs import Jobs
+from .printing import render_print
 from .state import ApiError, Inspected, Registry
 
 _STORE_BUDGET = 48 * 1024**2
@@ -48,7 +50,7 @@ class _ProductAPI(FastAPI):
     def openapi(self) -> dict[str, Any]:
         spec = super().openapi()
         schemas = spec.setdefault("components", {}).setdefault("schemas", {})
-        for model in (SelectionWrite, JobStart):
+        for model in (SelectionWrite, JobStart, PrintRequest):
             if model.__name__ not in schemas:
                 schema = model.model_json_schema(
                     ref_template="#/components/schemas/{model}"
@@ -375,6 +377,52 @@ def create_app(
             media_type="application/zip",
             headers={
                 "Content-Disposition": f'attachment; filename="logo-job-{identifier}.zip"'
+            },
+        )
+
+    @app.post(
+        "/v1/jobs/{identifier}/assets/{region_id}/print",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/PrintRequest"},
+                    },
+                },
+            }
+        },
+        responses={
+            200: {
+                "content": {"application/pdf": {}, "image/png": {}, "image/svg+xml": {}}
+            }
+        },
+        response_class=Response,
+    )
+    async def print_asset(
+        key: Annotated[str, Depends(workspace_key)],
+        identifier: UUID,
+        region_id: UUID,
+        request: Request,
+    ) -> Response:
+        svg = jobs.asset(key, identifier, region_id)
+        raw = await _body(request, 1024, "application/json")
+        try:
+            layout = PrintRequest.model_validate_json(raw)
+        except ValidationError:
+            raise ApiError(422, "INVALID_REQUEST", "Invalid print settings.") from None
+        output = await run_in_threadpool(render_print, svg, layout, effective)
+        jobs.asset(key, identifier, region_id)
+        return Response(
+            output,
+            media_type={
+                "pdf": "application/pdf",
+                "png": "image/png",
+                "svg": "image/svg+xml",
+            }[layout.format],
+            headers={
+                "Content-Disposition": f'attachment; filename="logo-{region_id}-{layout.width_mm}x{layout.height_mm}mm.{layout.format}"',
+                "Content-Security-Policy": "sandbox; default-src 'none'",
             },
         )
 

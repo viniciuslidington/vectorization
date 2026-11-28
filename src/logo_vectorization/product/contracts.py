@@ -1,7 +1,7 @@
 """HTTP v1 contracts for local workspace inspection and editable selections."""
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +28,14 @@ class WorkspaceAccess(ProductModel):
     workspace_id: UUID
     token: str
     expires_in: int
+
+
+class PrintRequest(ProductModel):
+    width_mm: Annotated[int, Field(ge=10, le=2000)]
+    height_mm: Annotated[int, Field(ge=10, le=2000)]
+    margin_mm: Annotated[int, Field(ge=0, lt=1000)] = 0
+    format: Literal["pdf", "png", "svg"]
+    dpi: Literal[150, 300] = 300
 
 
 class ErrorDetail(ProductModel):

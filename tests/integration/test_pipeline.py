@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import pymupdf
@@ -108,6 +109,63 @@ def test_int01_raster_cli_approves_a_traced_ring(tmp_path):
     assert outcome.asset.strategy == Strategy.RASTER_TRACING
     assert (out / "logo_001.svg").is_file()
     assert not (out / "review").exists()
+
+
+@pytest.mark.parametrize("source_format", ["JPEG", "PNG"])
+def test_opaque_raster_retry_preserves_the_mask_and_passes_the_original_reference(
+    source_format,
+):
+    image = Image.new("RGB", (210, 250), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((7, 8, 202, 241), radius=14, width=5, outline="black")
+    draw.ellipse((40, 25, 168, 148), outline=(234, 29, 44), width=12)
+    for x in range(24, 185):
+        fraction = (x - 24) / 160
+        red = (
+            int(115 + 122 * fraction),
+            int(20 + 23 * fraction),
+            int(26 + 35 * fraction),
+        )
+        gray = (int(2 + 80 * fraction),) * 3
+        draw.line((x, 155, x, 179), fill=red)
+        draw.line((x, 188, x, 224), fill=gray)
+    draw.rectangle((88, 194, 121, 218), fill="white")
+    encoded = BytesIO()
+    image.save(encoded, "JPEG", quality=80, subsampling=2)
+    if source_format == "PNG":
+        # A lossless re-encoding retains the JPEG's tracing challenges.
+        with Image.open(encoded) as decoded:
+            png = BytesIO()
+            decoded.save(png, "PNG")
+        encoded = png
+
+    def process(config):
+        store = MemoryArtifactStore()
+        source = store.add_source(encoded.getvalue(), config=config)
+        (outcome,) = baseline_pipeline(store).process(source, config).outcomes
+        return outcome
+
+    baseline = process(resolve_config({"options.tracing.max_colors": 8}))
+    improved = process(resolve_config())
+    assert baseline.status == ProcessingStatus.FAILED
+    assert improved.status == ProcessingStatus.APPROVED
+    assert baseline.asset is not None and improved.asset is not None
+    assert baseline.report is not None and improved.report is not None
+    original_provenance = {item.key: item.value for item in baseline.asset.provenance}
+    provenance = {item.key: item.value for item in improved.asset.provenance}
+    assert provenance["tracing.mask_preserving"] is True
+    assert (
+        provenance["tracing.source_crop_sha256"]
+        == original_provenance["tracing.source_crop_sha256"]
+    )
+    assert (
+        provenance["tracing.reference_mask_sha256"]
+        == original_provenance["tracing.reference_mask_sha256"]
+    )
+    metrics = {metric.name: metric.value for metric in improved.report.metrics}
+    assert metrics["ssim"] >= 0.95
+    assert metrics["foreground_iou"] == 1
+    assert metrics["topology"] == 1
 
 
 def test_input_byte_limit_does_not_reject_larger_derived_artifacts(tmp_path):

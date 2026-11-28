@@ -27,6 +27,14 @@ svg_bytes = store.resolve(asset.svg)
 
 Tuning options use `options.tracing.*`. Defaults are `max_colors=8`, `color_merge_distance=18` in RGB units, `max_pixels=4194304` and `mode=none`. The worker also enforces shared pixel, decompression, path and time budgets. VTracer 0.6.15 is optional through the `tracing` extra and reports the MIT license. [VTracer Python package](https://pypi.org/project/vtracer/0.6.15/) · [VTracer source](https://github.com/visioncortex/vtracer)
 
+### Second attempt for opaque JPEGs and PNGs
+
+The baseline pipeline can run one extra attempt after the default trace fails evaluation. The source must be JPEG or PNG with a preserved background and the same verified foreground mask used by the evaluator. The worker requires an opaque crop, aligns the mask to the crop, checks for a consistent background, and assigns each source pixel to a color from the same foreground or background class. The second attempt uses up to 16 colors and keeps the original crop and mask digests in its provenance.
+
+For a confirmed raster frame, the initial trace can preserve the enclosed background even if the requested output is transparent. After that trace passes evaluation, the pipeline fills the detected enclosure to recover its silhouette and clips the SVG to the outer contour. A second evaluation compares the clipped SVG with a raster of the original crop clipped to the same outline. Pixels in the enclosure retain their original paints. An opaque frame with an explicit transparency request needs the clipped candidate to pass before it can be downloaded.
+
+The evaluator compares the new SVG to the original reference using the existing requirements. It replaces the first candidate only when the new candidate passes. The attempt shares the instance and document deadlines and respects explicitly configured tracing presets. [Investigation and implementation results](raster-evaluation-study.md)
+
 ## Evidence and downstream evaluation
 
 The unit fixtures cover transparent color shapes at two scales, compound holes, a one-pixel stroke, isolated accents, semitransparent fills, a tagged crop, a compressed JPEG and an unsupported gradient approximation. Clean flat-color fixtures compare the unchanged source pixels against an independently rendered SVG. The `--verify` diagnostic reports aligned block SSIM and foreground IoU when an unchanged sRGB reference occupies the same canvas. It reports zero Delta E00 only when identical eligible pixels make that value exact. It leaves other color measurements for M07. A candidate with a quality warning should remain in review until M07 evaluates it under approved thresholds.

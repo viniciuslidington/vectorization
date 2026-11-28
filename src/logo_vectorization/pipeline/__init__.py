@@ -16,17 +16,21 @@ def baseline_pipeline(store: MemoryArtifactStore) -> Pipeline:
     from ..ingestion import IngestionParser
     from ..isolation import BaselineIsolator
     from ..tracing import VTracerRasterTracer
+    from ._frame import clip_frame
     from ._reference import make_reference
 
+    tracer = VTracerRasterTracer(store)
     return Pipeline(
         IngestionParser(store),
         BaselineDetector(store),
         BaselineIsolator(store),
         NativePdfExtractor(store),
-        VTracerRasterTracer(store),
+        tracer,
         partial(make_reference, store),
         RasterQualityEvaluator(store),
         PolygonRefiner(store),
+        raster_retry=tracer.trace_raster_with_mask,
+        frame_clipper=partial(clip_frame, store),
     )
 
 

@@ -1,0 +1,35 @@
+:root {
+  color-scheme: light;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  color: var(--mui-palette-text-primary);
+  background: var(--mui-palette-background-default);
+  --line: var(--mui-palette-divider);
+  --muted: var(--mui-palette-text-secondary);
+  --accent: var(--mui-palette-primary-main);
+  --accent-dark: var(--mui-palette-primary-dark);
+  --accent-pale: var(--mui-palette-primary-light);
+  --panel: var(--mui-palette-background-paper);
+  --danger: var(--mui-palette-error-main);
+}
+
+:not(.MuiInputBase-input) { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p, figure, ul { margin: 0; }
+h1, h2 { text-wrap: balance; }
+p { text-wrap: pretty; }
+button:not(.MuiButton-root), :is(select, input):not(.MuiInputBase-input) { font: inherit; }
+button, label:has(input[type="checkbox"]), select { cursor: pointer; }
+button:not(.MuiButton-root):disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="checkbox"] { margin: 0; flex-shrink: 0; inline-size: 16px; block-size: 16px; accent-color: var(--accent); }
+
+.heading-5 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; }
+.title-3 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
+.title-4 { font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
+.body-3 { font-size: 1rem; line-height: 1.5rem; color: var(--muted); }
+.caption-1, .caption-2 { font-size: .875rem; line-height: 1.25rem; }
+.caption-4, .caption-5 { font-size: .75rem; line-height: 1rem; }
+.caption-1, .caption-4 { font-weight: 500; }
+.caption-2, .caption-4, .caption-5 { color: var(--muted); }
+
+.button-group { flex-wrap: wrap; }

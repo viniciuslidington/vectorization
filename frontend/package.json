@@ -3,11 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "dev": "node ../scripts/dev.mjs",
     "build": "next build --webpack",
     "typecheck": "tsc --noEmit",
     "test": "playwright test"
   },
   "dependencies": {
+    "@emotion/cache": "11.14.0",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@mui/material": "9.6.0",
+    "@mui/material-nextjs": "9.6.0",
     "@phosphor-icons/react": "2.1.10",
     "geist": "1.9.2",
     "next": "16.4.6",

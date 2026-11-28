@@ -1,0 +1,57 @@
+import Paper from "@mui/material/Paper";
+import Button from "@mui/material/Button";
+import { DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
+import type { RefObject } from "react";
+import type { Job, Result, Selection } from "../../../lib/api";
+import { issueText, resultIssue, statusText } from "./labels";
+
+export function ResultsPanel({ headingRef, job, selection, selectionChanged, mark, compare, exportSized, download, clear, busy }: {
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  selectionChanged: boolean;
+  job: Job; selection: Selection; mark?: string; compare: (item: Result) => void; exportSized: (item: Result) => void;
+  download: (url: string, filename: string) => void; clear: () => void; busy: boolean;
+}) {
+  const regionsById = new Map<string, { page: number; number: number }>();
+  const pageCounts = new Map<number, number>();
+  for (const region of selection.regions) {
+    const number = (pageCounts.get(region.page_index) ?? 0) + 1;
+    pageCounts.set(region.page_index, number);
+    regionsById.set(region.id, { page: region.page_index + 1, number });
+  }
+  const bundleUrl = job.bundle_url;
+
+  return <Paper component="section" className="panel results-panel" aria-label="Processamento">
+    <div className="panel-head">
+      <div><h2 ref={headingRef} tabIndex={-1} className="title-3">Processamento</h2><p className="caption-2" role="status">{statusText(job.status)} · {job.finished} de {job.total} regiões</p></div>
+      <div className="button-group">
+        {bundleUrl && <Button type="button" variant="contained" disabled={busy} onClick={() => download(bundleUrl, "logos.zip")}><DownloadSimpleIcon aria-hidden="true" size={16} /> Baixar ZIP</Button>}
+        <Button type="button" variant="outlined" disabled={busy} onClick={clear}>
+          Remover resultado
+        </Button>
+      </div>
+    </div>
+    <div className="results-content">
+      {job.issue && <p className="caption-2" role="alert">{issueText(job.issue)}</p>}
+      {selectionChanged && <p className="caption-2">Os downloads usam os ajustes da última vetorização. Para aplicar suas alterações, remova o resultado e processe a seleção novamente.</p>}
+      {job.regions.length > 0 && <ul>
+        {job.regions.map((item, index) => {
+          const issue = resultIssue(item);
+          const region = regionsById.get(item.region_id);
+          const label = `result-${item.region_id}`;
+          const assetUrl = item.asset_url;
+          return <li key={item.region_id}>
+            <div>
+              <span id={label} className="title-4">{region ? `Região ${region.number} · Página ${region.page}` : `Resultado ${index + 1}`}</span>
+              <p className="caption-2">{statusText(item.outcome.status)}{issue ? ` · ${issueText(issue)}` : ""}</p>
+            </div>
+            {assetUrl && <div className="button-group">
+              {item.outcome.asset && <Button type="button" variant="contained" aria-describedby={label} onClick={() => exportSized(item)}>Exportar com tamanho</Button>}
+              <Button type="button" variant="outlined" aria-describedby={label} aria-pressed={mark === item.region_id} onClick={() => compare(item)}>Comparar</Button>
+              <Button type="button" variant="outlined" aria-describedby={label} disabled={busy} onClick={() => download(assetUrl, `logo-${index + 1}.svg`)}>Baixar SVG</Button>
+            </div>}
+          </li>;
+        })}
+      </ul>}
+    </div>
+  </Paper>;
+}

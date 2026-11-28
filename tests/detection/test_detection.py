@@ -200,6 +200,42 @@ def test_det02_single_raster_retains_original_primary_component():
     assert result.instances[0].component_ids == (document.pages[0].components[0].id,)
 
 
+@pytest.mark.parametrize("variation", ["closed", "gap", "outside", "short_edge_line"])
+def test_det02_raster_frame_groups_inner_art_and_excludes_image_edge(variation):
+    image = Image.new("RGB", (300, 400), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((10, 12, 289, 387), radius=22, outline="black", width=7)
+    draw.ellipse((50, 55, 245, 250), outline="red", width=14)
+    draw.rectangle((50, 283, 112, 312), fill="black")
+    draw.rectangle((157, 325, 247, 348), fill="black")
+    if variation == "short_edge_line":
+        draw.line((5, 0, 294, 0), fill="black")
+    else:
+        draw.line((0, 0, 299, 0), fill="black")
+    if variation == "gap":
+        draw.rectangle((24, 12, 40, 23), fill="white")
+    elif variation == "outside":
+        draw.rectangle((35, 391, 97, 397), fill="black")
+
+    _, (result,), store = inspect(png(image))
+    if variation != "closed":
+        assert all(
+            logo.method.name != "preview_raster_frame" for logo in result.instances
+        )
+        return
+
+    assert result.status == DetectionStatus.DETECTED
+    (logo,) = result.instances
+    assert logo.method.name == "preview_raster_frame"
+    assert logo.bbox.root == pytest.approx((10 / 300, 12 / 400, 290 / 300, 388 / 400))
+    assert logo.mask is not None
+    with Image.open(BytesIO(store.resolve(logo.mask.artifact))) as mask:
+        assert mask.size == (280, 376)
+        assert mask.getpixel((60, 1)) != 0
+        assert mask.getpixel((50, 275)) != 0
+        assert mask.getpixel((140, 140)) == 0
+
+
 def test_det01_blank_pdf_and_uniform_raster_are_empty():
     with pymupdf.open() as pdf:
         pdf.new_page()

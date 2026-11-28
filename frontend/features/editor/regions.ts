@@ -1,4 +1,4 @@
-import type { Box, PageView, Region } from "./api";
+import type { Box, PageView, Region } from "../../lib/api";
 
 export function displayPercent(normalized: number) {
   return Number((normalized * 100).toFixed(6));

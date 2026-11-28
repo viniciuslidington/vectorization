@@ -119,20 +119,91 @@ def _palette(samples: Counter[RGB], exact: bool, settings: Settings) -> tuple[RG
     return tuple(sorted(palette))
 
 
-def index_crop(image: Image.Image, settings: Settings) -> IndexedCrop:
+def _quantize(rgb: Image.Image, palette: tuple[RGB, ...]) -> Image.Image:
+    entries = palette + (palette[-1],) * (256 - len(palette))
+    reference = Image.new("P", (1, 1))
+    reference.putpalette([value for color in entries for value in color])
+    return rgb.quantize(palette=reference, dither=Image.Dither.NONE)
+
+
+def _median(histogram: list[int], count: int) -> float:
+    low, high = (count - 1) // 2, count // 2
+    lower = None
+    total = 0
+    for value, occurrences in enumerate(histogram):
+        total += occurrences
+        if lower is None and total > low:
+            lower = value
+        if total > high:
+            assert lower is not None
+            return (lower + value) / 2
+    raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+
+
+def _masked_indices(
+    rgb: Image.Image, mask: Image.Image, palette: tuple[RGB, ...]
+) -> Image.Image:
+    outside = ImageChops.invert(mask)
+    count = outside.histogram()[255]
+    if not 0 < count < rgb.width * rgb.height:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    background = tuple(
+        _median(channel.histogram(mask=outside), count) for channel in rgb.split()
+    )
+    # Match the opaque-background classification used by the quality evaluator.
+    limit = 16
+    near = Image.new("L", rgb.size, 255)
+    for channel, value in zip(rgb.split(), background, strict=True):
+        near = ImageChops.darker(
+            near,
+            channel.point(
+                [255 if abs(level - value) <= limit else 0 for level in range(256)]
+            ),
+        )
+    if near.histogram(mask=outside)[255] < 0.95 * count:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+
+    foreground: list[int] = []
+    backdrop: list[int] = []
+    for index, color in enumerate(palette):
+        membership = max(
+            abs(channel - value)
+            for channel, value in zip(color, background, strict=True)
+        )
+        (foreground if membership > limit else backdrop).append(index)
+    if not foreground or not backdrop:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+
+    def remap(group: list[int]) -> Image.Image:
+        indexed = _quantize(rgb, tuple(palette[index] for index in group))
+        return Image.frombytes("L", indexed.size, indexed.tobytes()).point(
+            group + [group[-1]] * (256 - len(group))
+        )
+
+    return Image.composite(remap(foreground), remap(backdrop), mask)
+
+
+def index_crop(
+    image: Image.Image, settings: Settings, mask: Image.Image | None = None
+) -> IndexedCrop:
     rgb = image.convert("RGB")
     source_alpha = image.getchannel("A")
     alpha, levels = _alpha_layers(source_alpha)
     samples, exact = _color_samples(image)
     palette = _palette(samples, exact, settings)
-    entries = palette + (palette[-1],) * (256 - len(palette))
-    reference = Image.new("P", (1, 1))
-    reference.putpalette([value for color in entries for value in color])
-    indexed = rgb.quantize(palette=reference, dither=Image.Dither.NONE)
-    indices = Image.frombytes("L", indexed.size, indexed.tobytes()).point(
-        [min(index, len(palette) - 1) for index in range(256)]
-    )
-    decoded = indexed.convert("RGB")
+    if mask is None:
+        indexed = _quantize(rgb, palette)
+        indices = Image.frombytes("L", indexed.size, indexed.tobytes()).point(
+            [min(index, len(palette) - 1) for index in range(256)]
+        )
+        decoded = indexed.convert("RGB")
+    else:
+        if source_alpha.getextrema() != (255, 255):
+            raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+        indices = _masked_indices(rgb, mask, palette)
+        indexed = Image.frombytes("P", indices.size, indices.tobytes())
+        indexed.putpalette([value for color in palette for value in color])
+        decoded = indexed.convert("RGB")
     visible = source_alpha.point([0] + [255] * 255)
     colors = _difference(rgb, decoded).histogram(mask=visible)
     volume = sum(colors)

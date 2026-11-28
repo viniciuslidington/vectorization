@@ -176,5 +176,99 @@ The editor validates and saves pending bounds when the user saves or processes. 
 
 The independent reviews verified collision handling, concurrent publication and rollback, and mobile focus and selection. The complete local suite passed 264 Python tests and seven Chrome scenarios. TypeScript, the production build, Ruff, mypy, the lock and fixture drift checks passed.
 
+## Custom PNG export
+
+The browser editor can render an approved SVG to PNG from the comparison panel. It derives the second dimension from the asset view box, defaults the longest side to 1024 pixels, and limits both sides to 4096 pixels. Rendering uses the approved SVG with an explicit viewport and preserves its alpha channel. The existing API continues to deliver the verified SVG and ZIP artifacts. The [browser editor guide](product-api.md#browser-editor) documents the control.
+
+The static production build and TypeScript check passed. Eight Chrome scenarios passed, including dimension validation, aspect ratio, the downloaded PNG dimensions and filename, and pixel checks for a transparent center and opaque ink. Independent review confirmed rendering and transparency in Chrome.
+
+## Physical print export
+
+The comparison panel exports a finished logo to an A2 or custom page after processing. It fits the approved vector proportionally inside the centered page with an optional uniform margin. PDF uses Typst 0.15.2 (Apache 2.0) for vector rendering. PNG preserves alpha, supports 150 and 300 DPI, and stores that resolution in its metadata. Both formats run through the local worker sandbox. The [editor and API guide](product-api.md#browser-editor) records the sizing and download contract.
+
+Chrome downloaded a one-page A2 PDF with vector paths and a 4724 × 7087 PNG for a 40 × 60 cm page at 300 DPI. The test inspected the actual files for size, vector content, density, margin and transparency. Independent checks covered SVG clips and masks and executed both print formats inside the Linux ARM64 worker. The emulated x86-64 container failed the existing PDF ingestion case before reaching print export.
+
+The static build, TypeScript, Ruff, mypy, lock and fixture checks passed. The final browser build passed eight Chrome cases. The macOS Python run passed 264 cases with one timeout in an existing raster-tracing test. Both parametrizations of that test passed on an isolated rerun. The focused API test passed with PDF and PNG downloads from the same approved asset.
+
+## Browser editor organization
+
+The Next.js route delegates to `frontend/features/editor`. The editor has dedicated panels, selection and polling hooks, shared HTTP access, and separate workspace, results and global stylesheets. The comparison keeps both previews side by side at 390 px and places print settings next to them on desktop. Pixel export uses a keyboard-accessible disclosure, and print export shows progress and retryable errors at the controls.
+
+The static production build, TypeScript and all eight Chrome scenarios passed. The browser regression covers retry after a failed polling request, inline print failure followed by download, keyboard access to pixel export, and the two-column comparison at 390 px. Independent Chrome review checked the layout at 320 px and cancellation with a polling response still pending. The [editor guide](product-api.md#browser-editor) records the source layout and workflow.
+
+## Guided editor workflow
+
+The editor derives its current step from the document, job and approved assets. The four steps cover upload, region adjustment, processing and download. Starting a job moves focus to the processing panel. It shows the region count and offers a path back to adjustments when no assets are approved. The crop is labeled as a source-page adjustment, while the print export displays a scaled sheet with its physical dimensions and margin. Pixel sizing remains available in its own disclosure.
+
+Nine Chrome scenarios passed, covering step transitions, focus, recovery from a job with no approved logos, and margin preview geometry. Independent review rechecked keyboard navigation at 320 × 568 px after the workflow guide was moved into normal page flow. The [editor guide](product-api.md#browser-editor) explains the new workflow.
+
+## Processing dialog and boundary review
+
+Active jobs report progress in a native modal with cancellation, polling retry and an option to continue in the background. Jobs with approved assets transfer focus to the result panel. A blocked result offers **Voltar aos ajustes** and selects the affected region when it can be identified. The boundary-review message is localized and explains crop and raster background recovery.
+
+The production build, TypeScript and nine Chrome scenarios passed. The opaque PNG regression triggered boundary review with **Solicitar transparência** and made an approved SVG available for download after switching to **Manter fundo**. Browser checks also verified dismissing and reopening the processing modal and returning focus to results or adjustments. Independent review checked the engine's conditions for boundary review and informed the modal's dismissal behavior.
+
+## Material UI
+
+Material UI 9.6.0 and Emotion provide the editor's theme and standard buttons, panel surfaces, outlined inputs, native selects, alerts and progress indicator. The Next.js 16 App Router cache provider emits styles in the static document head. The guide and diagram overlays use their existing semantic markup, and the processing modal uses its native dialog container with MUI controls. The [editor guide](product-api.md#browser-editor) records the provider and theme locations.
+
+The static build, TypeScript and nine Chrome scenarios passed. The browser suite checks the rendered height of numeric fields and selects after the migration. Independent Chrome review validated the static export under the existing content security policy and checked keyboard focus and layout at 320 px. The locked production npm audit reported zero known advisories.
+
+## Visual crop and quality diagnostics
+
+The browser editor can draw the selected region on the page preview and enable it for processing. A single raster region can also be expanded to the full page, with numeric fields available for keyboard entry. The processing dialog explains boundary review separately from failed quality evaluation.
+
+A local JPEG of a sign reproduced both states. The automatic detection produced one disabled region in review. Full-page selection reached tracing and evaluation. Its SVG scored 94.2% visual similarity against a 95% minimum and failed topology, so it stayed in review. Tests of smaller crops and alternate tracing settings also failed topology. The source remains outside the repository.
+
+The production build, TypeScript and ten Chrome scenarios passed. The visual crop regression checks a reverse drag, rejects an accidental short movement, and verifies that the selected bounds save through the API. The private JPEG was also verified in the browser through the full-page action and quality-review dialog.
+
+## Automatic raster frame detection
+
+An image-only page can use a closed inset rectangular frame as a single candidate boundary. The candidate's mask includes the enclosure and its interior artwork. A one-pixel full-width or full-height edge seam can be excluded when the frame is independently confirmed. Open frames and unrelated exterior ink fall through to ordinary grouping. The editor shows the detected frame and preserves its bounds during processing.
+
+The private JPEG now opens in Chrome with its frame selected. The detected pixel rectangle is (14, 15)–(593, 746) in a 607 × 759 image. The exact crop reached quality evaluation and was held for review with 93.8% visual similarity and a topology failure. An independent synthetic control exported an SVG at the exact 280 × 376 frame size with SSIM and topology of 1.0. Regression cases cover the closed frame, an open frame, exterior ink, a partial-width edge line and the product crop handoff.
+
+The full Python run passed 269 cases. The focused rerun passed all five frame cases, including the partial-width edge line added during review. The static frontend build, TypeScript and ten Chrome scenarios passed.
+
+## Raster quality investigation
+
+On the same private JPEG crop, default palette quantization reproduced the SVG's 93.8% SSIM. The reference-against-itself control exposed unequal contrast thresholds in proxy-mask evaluation. Two experimental mask-constrained palettes passed the existing evaluator. The best reached 98.1% SSIM, IoU 1.0 and matched all 50 components and 31 holes. Its SVG grew from 680 KB to 1.12 MB. [Measurements and proposed development target](raster-evaluation-study.md) · [Primary sources and diagnostic protocol](raster-evaluation-sources.md)
+
+## Mask-preserving JPEG retry
+
+The baseline pipeline runs a single mask-preserving attempt after a failed default trace for eligible opaque JPEGs. It passes the verified crop and mask to the sandboxed worker, applies up to 16 colors and evaluates the result against the original reference. Only a passing candidate can replace the baseline.
+
+The private JPEG passed at 98.0% SSIM, foreground IoU 1.0 and matching topology. Chrome downloaded its 1,135,992-byte SVG. The same production pipeline recovered one of the four M07 JPEG controls. The synthetic integration regression covers an approved second attempt, and the selection regressions cover an approved baseline, a declined candidate, explicit tracing options and a retry timeout. [Implementation measurements](raster-evaluation-study.md#implementation-follow-up)
+
+All 276 Python tests passed. Ruff, mypy and the uv lock check passed. Independent review validated the worker and reproduced the fallback with a separate synthetic JPEG.
+
+## Direct access to export dimensions
+
+Each approved result offers **Exportar com tamanho**, which opens the size settings for that region and moves keyboard focus to the print heading. The editor explains which source area is vectorized and describes the effect of the selected region background policy. Print dimensions can be changed after approval, and the same logo can be exported at several sizes without reprocessing.
+
+The production build, TypeScript and all ten Playwright scenarios passed in Chrome. The export scenario verifies the A2 landscape preset, live custom sizing, and a 40 × 60 cm PNG with 4724 × 7087 pixels at 300 DPI. Independent Chrome verification at 320 px confirmed keyboard access to the page size selector and an immediate preview update for a custom 23 × 31 cm page.
+
+## Mask-preserving PNG retry and sign contour experiment
+
+An opaque PNG of the same private sign failed at 0.938484 SSIM and had 51 connected components and 32 holes against 50 and 31 in the reference. The failed trace skipped the second attempt because eligibility was restricted to JPEG. PNG now uses the same bounded retry with the original reference and mask. The worker still requires an opaque crop, and the existing approval gates are still applied. A synthetic regression covers a JPEG re-encoded as PNG without changing its decoded pixels.
+
+The private PNG passed at 0.976990 SSIM and 1.0 foreground IoU, with all 50 components and 31 holes preserved. The API and local Chrome editor downloaded the same 1,334,232-byte SVG. All 277 Python tests passed. Independent review checked the retry, framed and transparent raster cases, and rejection of a partly transparent crop by the mask-based palette.
+
+A separate local experiment extracted the silhouette from the closed outer frame and used it as a vector clip path. At the 579 × 731 crop size, all four corners became transparent and 415,035 interior pixels remained identical to the approved SVG. The experiment produced a local artifact. The editor still uses the rectangular crop. Product integration would need contour confidence and preview, coverage for open and ambiguous frames, and acceptance checks on the exported SVG and PNG.
+
+## Transparent export from native PDFs
+
+On the local `tennis.pdf`, requesting transparency correctly removed the separate full-page black paint from the candidate SVG, but evaluation held all four regions for review because the reference was unavailable. The reference worker now rasterizes the selected original PDF paint without that backdrop and maps its alpha to the evaluation grid. Approval uses the existing quality thresholds. The four regions all passed with topology 1.0 and SSIM between 0.9981 and 0.9996. Print PNG downloads included transparent pixels.
+
+A synthetic product regression verifies transparent negative space and retained black artwork in both the SVG and print PNG. The editor shows a message beside the downloads if the current selection differs from the processing snapshot. The Chrome acceptance suite confirms that the message remains after the new settings are saved. The local Chrome editor approved all four `tennis.pdf` regions and downloaded a 1024 × 615 digital PNG with 182,729 fully transparent pixels. All 278 Python and ten browser tests passed. Independent review reproduced transparent approval for all four page rotations with and without a displaced CropBox.
+
+## Raster frame contours and SVG with physical dimensions
+
+The original A2 PNG for the local sign had transparent page padding and four opaque white corners within the artwork's bounding box. Confirmed raster frames now use the detected mask to recover the outer silhouette. The pipeline first requires a passing original trace, then evaluates the SVG clip against an independently rasterized clip of the original crop. The clipped output has its own SVG digest and carries contour provenance. An explicit transparency request on an opaque frame stays in review if the contour is unavailable or fails evaluation.
+
+The print export endpoint now accepts SVG and writes the chosen page width and height in millimeters, with the same fit, centering and margin calculation as the print PNG. The editor shows the frame contour status and provides a sized SVG download alongside the original-size SVG.
+
+Chrome downloaded both new A2 files for the local sign. The 4961 × 7016 PNG and the 420 × 594 mm SVG both rendered with four transparent corners, retained the black frame and kept the white interior opaque. The clipped asset scored 0.975961 SSIM and 0.999784 foreground IoU against the clipped reference. All 279 Python and ten Chrome tests passed. Independent review also exported the design in all three print formats with a 10 mm margin.
+
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.

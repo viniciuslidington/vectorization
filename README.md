@@ -29,7 +29,16 @@ The [local security guide](docs/security.md) lists supported worker hosts, the s
 
 ## Run the local editor
 
-From the repository root, build the browser editor with Node.js 24+ and npm. The engine and API continue to use the Python environment managed by uv.
+For hot-reload development without building the static export, start both the Next.js dev server and the FastAPI backend behind a same-origin local proxy:
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Open [the dev editor](http://127.0.0.1:3000) (override ports with `DEV_PORT`, `NEXT_PORT`, or `API_PORT`).
+
+To build and serve the static export directly from FastAPI:
 
 ```sh
 npm --prefix frontend ci
@@ -37,4 +46,4 @@ npm --prefix frontend run build
 uv run --locked --all-extras logo-vectorize-api --editor frontend/out
 ```
 
-Open [the local editor](http://127.0.0.1:8765). Upload a PDF or image, select the regions to process, and download the approved SVGs. The [M10 local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.
+Open [the local editor](http://127.0.0.1:8765). Upload a PDF or image, select the regions to process, and download the approved logos as SVG, PNG, or a vector PDF sized for printing. Choose A2 or enter custom page dimensions in centimeters after processing the logo. The [local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.
