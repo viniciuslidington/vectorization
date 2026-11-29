@@ -14,6 +14,7 @@ export function WorkflowProgress({ step, hint }: { step: WorkflowStep; hint: str
   const current = steps.findIndex(({ key }) => key === step);
 
   return <Paper component="section" className="workflow-progress" aria-label="Etapas da vetorização">
+    <h2 className="title-3 workflow-title">Etapas da vetorização</h2>
     <ol className="workflow-steps">
       {steps.map(({ key, label }, index) => <li key={key}
         aria-current={key === step ? "step" : undefined} data-complete={index < current}>

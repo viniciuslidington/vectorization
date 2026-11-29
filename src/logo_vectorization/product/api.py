@@ -4,8 +4,10 @@ import argparse
 from asyncio import CancelledError, create_task, sleep, timeout
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+from os import environ
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import uvicorn
@@ -14,7 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import ClientDisconnect
 from starlette.staticfiles import StaticFiles
@@ -22,6 +24,7 @@ from starlette.staticfiles import StaticFiles
 from ..core import Config, ErrorCode, StageError, resolve_config
 from ..ingestion import MemoryArtifactStore
 from ..pipeline import baseline_pipeline
+from .access import SESSION_SECONDS, AccessGate, AccessSettings, _session_required
 from .contracts import (
     DocumentView,
     ErrorEnvelope,
@@ -39,11 +42,17 @@ from .state import ApiError, Inspected, Registry
 _STORE_BUDGET = 48 * 1024**2
 _JSON_LIMIT = 128 * 1024
 _bearer = HTTPBearer(auto_error=False)
+_SESSION_PATH = "/v1/auth/session"
 _EDITOR_POLICY = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 )
+
+
+class _Login(BaseModel):
+    email: Annotated[str, Field(max_length=254)]
+    password: Annotated[SecretStr, Field(max_length=1024)]
 
 
 class _ProductAPI(FastAPI):
@@ -117,6 +126,7 @@ def create_app(
     registry: Registry | None = None,
     config: Config | None = None,
     editor: Path | None = None,
+    access: AccessSettings | None = None,
 ) -> FastAPI:
     if editor is not None and (
         not (editor / "index.html").is_file()
@@ -125,6 +135,11 @@ def create_app(
         raise ValueError("--editor requires a built frontend export")
 
     state = registry if registry is not None else Registry()
+    access = access if access is not None else AccessSettings.from_env(environ)
+    gate = AccessGate(access, state) if access else None
+    public_origin = access.public_origin if access else None
+    public_host = urlsplit(public_origin).netloc if public_origin else None
+    cookie = access.cookie if access else ""
     effective = (
         config
         if config is not None
@@ -141,6 +156,8 @@ def create_app(
         while True:
             await sleep(min(state.ttl_seconds, 30))
             state.purge_expired()
+            if gate:
+                gate.sweep()
             jobs.purge()
 
     @asynccontextmanager
@@ -168,7 +185,9 @@ def create_app(
     )
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=["127.0.0.1", "localhost"],
+        allowed_hosts=[access.host]
+        if access and access.host
+        else ["127.0.0.1", "localhost"],
         www_redirect=False,
     )
 
@@ -177,22 +196,33 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         origin = request.headers.get("origin")
-        if (
-            origin is not None
-            and origin != f"{request.url.scheme}://{request.headers.get('host', '')}"
-        ):
-            response: Response = _error(
-                ApiError(403, "ORIGIN_REJECTED", "Use a same-origin client.")
+        host = request.headers.get("host", "")
+        expected_origin = public_origin or f"{request.url.scheme}://{host}"
+        product_request = request.url.path.startswith("/v1/")
+        mutation = request.method not in {"GET", "HEAD", "OPTIONS"}
+        try:
+            if public_host and host.lower() != public_host:
+                raise ApiError(400, "INVALID_HOST", "Use the configured public host.")
+            if (
+                origin is not None or (gate and product_request and mutation)
+            ) and origin != expected_origin:
+                raise ApiError(403, "ORIGIN_REJECTED", "Use a same-origin client.")
+            if gate and product_request and request.url.path != _SESSION_PATH:
+                owner = gate.owner(request.cookies.get(cookie, ""))
+                if owner is None:
+                    raise _session_required()
+                request.state.owner = owner
+            response = await call_next(request)
+        except ApiError as error:
+            response = _error(error)
+        except Exception:
+            response = _error(
+                ApiError(500, "INTERNAL_ERROR", "Unexpected processing failure.")
             )
-        else:
-            try:
-                response = await call_next(request)
-            except Exception:
-                response = _error(
-                    ApiError(500, "INTERNAL_ERROR", "Unexpected processing failure.")
-                )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        if public_host and host.lower() == public_host:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.exception_handler(ApiError)
@@ -221,14 +251,67 @@ def create_app(
             ApiError(422, "INVALID_REQUEST", "Request does not match the API contract.")
         )
 
+    @app.get(_SESSION_PATH)
+    def session(request: Request) -> dict[str, bool | str | None]:
+        active = (
+            gate is not None and gate.owner(request.cookies.get(cookie, "")) is not None
+        )
+        return {
+            "required": gate is not None,
+            "email": gate.email if active and gate else None,
+        }
+
+    @app.post(_SESSION_PATH)
+    async def login(request: Request, response: Response) -> dict[str, str]:
+        if gate is None:
+            raise ApiError(404, "NOT_FOUND", "Sign-in is disabled.")
+        payload = await _body(request, 8 * 1024, "application/json")
+        try:
+            login_data = _Login.model_validate_json(payload)
+            password = login_data.password.get_secret_value()
+            if len(password.encode()) > 1024:
+                raise ValueError("Password exceeds its byte budget.")
+        except ValueError:
+            raise ApiError(422, "INVALID_REQUEST", "Invalid sign-in request.") from None
+        token = await run_in_threadpool(
+            gate.sign_in, login_data.email, password, request.cookies.get(cookie, "")
+        )
+        response.set_cookie(
+            cookie,
+            token,
+            max_age=SESSION_SECONDS,
+            secure=public_origin is not None,
+            httponly=True,
+            samesite="strict",
+        )
+        return {"email": gate.email}
+
+    @app.delete(_SESSION_PATH, status_code=204)
+    def logout(request: Request) -> Response:
+        response = Response(status_code=204)
+        if gate:
+            gate.sign_out(request.cookies.get(cookie, ""))
+            jobs.purge()
+            response.delete_cookie(
+                cookie,
+                secure=public_origin is not None,
+                httponly=True,
+                samesite="strict",
+            )
+        return response
+
     def workspace_key(
+        request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     ) -> str:
-        return state.authenticate(credentials.credentials if credentials else "")
+        return state.authenticate(
+            credentials.credentials if credentials else "",
+            owner=request.state.owner if gate else None,
+        )
 
     @app.post("/v1/workspaces", status_code=201)
-    def new_workspace() -> WorkspaceAccess:
-        return state.create()
+    def new_workspace(request: Request) -> WorkspaceAccess:
+        return gate.create_workspace(request.state.owner) if gate else state.create()
 
     @app.delete("/v1/workspace", status_code=204)
     def revoke_workspace(key: Annotated[str, Depends(workspace_key)]) -> Response:
@@ -453,20 +536,30 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--port", type=int, default=8765, choices=range(1, 65536), metavar="PORT"
     )
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--ttl-seconds", type=int, default=3600)
     parser.add_argument("--editor", type=Path, metavar="DIRECTORY")
     args = parser.parse_args(argv)
     if args.ttl_seconds < 1:
         parser.error("--ttl-seconds must be positive")
     try:
+        access = AccessSettings.from_env(environ)
+        if args.host not in {"127.0.0.1", "localhost"} and (
+            not access or not access.public_origin
+        ):
+            raise ValueError(
+                "A non-loopback bind requires VECTORIZATION_PUBLIC_ORIGIN and sign-in credentials."
+            )
         app = create_app(
-            registry=Registry(ttl_seconds=args.ttl_seconds), editor=args.editor
+            registry=Registry(ttl_seconds=args.ttl_seconds),
+            editor=args.editor,
+            access=access,
         )
     except ValueError as error:
         parser.error(str(error))
     uvicorn.run(
         app,
-        host="127.0.0.1",
+        host=args.host,
         port=args.port,
         proxy_headers=False,
         access_log=False,

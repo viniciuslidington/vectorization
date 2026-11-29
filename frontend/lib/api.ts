@@ -69,7 +69,7 @@ export class ApiError extends Error {
 export function requestErrorMessage(cause: unknown) {
   return cause instanceof ApiError
     ? cause.message
-    : "Não foi possível comunicar com o serviço local.";
+    : "Não foi possível comunicar com o serviço.";
 }
 
 export async function request(path: string, token?: string, options: RequestInit = {}): Promise<Response> {
@@ -83,7 +83,12 @@ export async function request(path: string, token?: string, options: RequestInit
   if (response.ok) return response;
   const payload = await response.json().catch(() => null);
   const code = payload?.error?.code ?? "REQUEST_FAILED";
+  if (response.status === 401 && code === "SIGN_IN_REQUIRED") {
+    window.dispatchEvent(new Event("vectorization:sign-in-required"));
+  }
   const messages: Record<string, string> = {
+    SIGN_IN_REQUIRED: "Entre novamente para continuar.",
+    LOGIN_THROTTLED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
     UNAUTHORIZED: "A sessão expirou. Encerre a sessão local e envie o arquivo novamente.",
     REVISION_CONFLICT: "A seleção mudou. Reabra o documento antes de enviar outros ajustes.",
     LIMIT_EXCEEDED: "O arquivo ou a operação excedeu o limite local.",

@@ -2,7 +2,7 @@
 
 import Button from "@mui/material/Button";
 import Alert from "@mui/material/Alert";
-import { PlayIcon, StackIcon, FileXIcon } from "@phosphor-icons/react/ssr";
+import { PlayIcon, StackIcon, FileXIcon, SignOutIcon, UserCircleIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, body, isActive, json, request, requestErrorMessage } from "../../lib/api";
 import type { DocumentView, Job, PrintLayout, Result, Selection } from "../../lib/api";
@@ -29,7 +29,7 @@ function showSection(heading: HTMLHeadingElement | null) {
   heading?.scrollIntoView({ block: "start" });
 }
 
-export function Workbench() {
+export function Workbench({ account, signOut }: { account: string | null; signOut?: () => Promise<void> }) {
   const pending = useRef<{ revision: number; key: string } | null>(null);
   const lock = useRef(false);
   const documentHeading = useRef<HTMLHeadingElement>(null);
@@ -80,7 +80,7 @@ export function Workbench() {
   let stepHint: string;
   if (!document) {
     step = "upload";
-    stepHint = uploading ? "Detectando logos no seu arquivo." : "Escolha um PDF ou uma imagem com seu logo.";
+    stepHint = uploading ? "Detectando logos no seu arquivo." : "Envie um documento para detectar as regiões.";
   } else if (!job) {
     step = "edit";
     stepHint = enabledCount ? "Confira as regiões marcadas. Processar seleção salva os ajustes e inicia a vetorização."
@@ -254,17 +254,30 @@ export function Workbench() {
     <a className="skip-link" href="#workspace">Ir para a mesa de trabalho</a>
     <header className="app-header">
       <div className="brand"><span className="brand-mark"><StackIcon size={24} aria-hidden="true" /></span><h1 className="title-3">Mesa de vetorização</h1></div>
-      {token && <Button variant="text" type="button" disabled={busy} onClick={() => void perform(async () => {
+      <div className="app-account">
+        {account && <span className="account-email caption-1" title={account}><UserCircleIcon size={20} aria-hidden="true" />{account}</span>}
+        {(token || signOut) && <Button variant="text" type="button" disabled={busy} onClick={() => void perform(async () => {
+        if (signOut) {
+          await signOut();
+          return;
+        }
         try {
-          await request("/v1/workspace", token, { method: "DELETE" });
+          await request("/v1/workspace", token ?? undefined, { method: "DELETE" });
         } catch (cause) {
           if (!(cause instanceof ApiError) || cause.status !== 401) throw cause;
         }
         setToken(null);
         clearDocument();
-      })}>Encerrar sessão</Button>}
+      })}><SignOutIcon size={18} aria-hidden="true" />{signOut ? "Sair" : "Encerrar sessão"}</Button>}
+      </div>
     </header>
-    <main id="workspace" tabIndex={-1}>
+    <div className="workspace-shell">
+      <aside className="workspace-sidebar" aria-label="Fluxo de trabalho">
+        <WorkflowProgress step={step} hint={stepHint} />
+        {hasApproved && <Button type="button" variant="text" className="workspace-jump"
+          onClick={() => showSection(resultsHeading.current)}>Ir para resultados</Button>}
+      </aside>
+      <main id="workspace" className="workspace-main" tabIndex={-1}>
       <ProcessingDialog job={job} open={Boolean(job) && !hasApproved && !modalMinimized} busy={busy} error={modalError}
         rasterInput={document?.source_format !== "pdf"} pollError={polling ? pollError : ""}
         retry={() => { setModalError(""); retryPolling(); }} cancel={cancelProcessing} back={() => removeResult(true)}
@@ -272,12 +285,11 @@ export function Workbench() {
           if (showResume) resumeDialog.current?.focus();
           else if (!picked) showSection(hasApproved ? resultsHeading.current : documentHeading.current);
         }} />
-      <WorkflowProgress step={step} hint={stepHint} />
       {error && <Alert className="workspace-error" severity="error" variant="outlined">{error}</Alert>}
       {!document ? <UploadPanel inputRef={fileInput} onChoose={upload} disabled={!ready || busy} busy={uploading} /> : <>
         <div className="document-bar">
           <div className="document-meta"><h2 className="heading-5" ref={documentHeading} tabIndex={-1} title={filename}>{filename}</h2>
-            <p className="caption-2">{document.candidate_count} candidatas detectadas · {enabledCount} selecionadas{pendingChanges ? " · Ajustes por salvar" : ""}</p>
+            <p className="caption-2">{document.candidate_count} {document.candidate_count === 1 ? "candidata detectada" : "candidatas detectadas"} · {enabledCount} {enabledCount === 1 ? "selecionada" : "selecionadas"}{pendingChanges ? " · Ajustes por salvar" : ""}</p>
             {tooManyRegions && <p className="limit-message caption-2" role="status">Selecione até {MAX_JOB_REGIONS} regiões por processamento.</p>}</div>
           <div className="button-group">
             {showResume && <Button type="button" variant="contained" ref={resumeDialog}
@@ -314,6 +326,7 @@ export function Workbench() {
           frameClipped={picked?.outcome.asset?.provenance.some(({ key, value }) => key === "export.frame_contour" && value === true) ?? false}
           downloadPng={downloadPng} downloadPrint={downloadPrint} busy={busy} />}
       </>}
-    </main>
+      </main>
+    </div>
   </>;
 }

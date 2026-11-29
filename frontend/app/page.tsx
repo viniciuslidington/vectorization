@@ -1,5 +1,5 @@
-import { Workbench } from "../features/editor/workbench";
+import { AccessScreen } from "../features/access/access-screen";
 
 export default function Home() {
-  return <Workbench />;
+  return <AccessScreen />;
 }

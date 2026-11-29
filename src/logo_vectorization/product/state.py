@@ -146,6 +146,7 @@ class StoredDocument:
 class Workspace:
     id: UUID
     expires: float
+    owner: str | None = None
     documents: dict[UUID, StoredDocument] = field(default_factory=dict)
     pending_uploads: int = 0
 
@@ -188,26 +189,33 @@ class Registry:
             raise _unauthorized()
         return workspace
 
-    def create(self) -> WorkspaceAccess:
+    def create(self, *, owner: str | None = None) -> WorkspaceAccess:
         with self._lock:
             self._expire()
             if len(self._workspaces) >= self._max_workspaces:
                 raise ApiError(429, "CAPACITY", "Workspace capacity reached.")
             token = token_urlsafe(32)
             key = digest_bytes(token.encode("ascii"))
-            workspace = Workspace(uuid4(), self._clock() + self.ttl_seconds)
+            workspace = Workspace(uuid4(), self._clock() + self.ttl_seconds, owner)
             self._workspaces[key] = workspace
             return WorkspaceAccess(
                 workspace_id=workspace.id, token=token, expires_in=self.ttl_seconds
             )
 
-    def authenticate(self, token: str) -> str:
+    def authenticate(self, token: str, *, owner: str | None = None) -> str:
         if len(token) != 43 or not token.isascii():
             raise _unauthorized()
         key = digest_bytes(token.encode("ascii"))
         with self._lock:
-            self._lookup(key)
+            if self._lookup(key).owner != owner:
+                raise _unauthorized()
         return key
+
+    def revoke_owner(self, owner: str) -> None:
+        with self._lock:
+            for key, workspace in tuple(self._workspaces.items()):
+                if workspace.owner == owner:
+                    self._workspaces.pop(key).documents.clear()
 
     def revoke(self, key: str) -> None:
         with self._lock:

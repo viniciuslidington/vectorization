@@ -207,11 +207,11 @@ function shutdown(exitCode = 0) {
   }
 }
 
-function startProcess(label, command, commandArgs, cwd) {
+function startProcess(label, command, commandArgs, cwd, env = process.env) {
   const child = spawn(command, commandArgs, {
     cwd,
     stdio: "inherit",
-    env: process.env,
+    env,
   });
   children.push(child);
   child.on("error", (err) => {
@@ -249,6 +249,14 @@ server.listen(devPort, "127.0.0.1", () => {
       `  Backend (FastAPI reload): http://127.0.0.1:${apiPort}\n`,
   );
 
+  const accessConfigured = [
+    "VECTORIZATION_EMAIL",
+    "VECTORIZATION_PASSWORD",
+    "VECTORIZATION_PUBLIC_ORIGIN",
+    "VECTORIZATION_DEV_LOGIN",
+  ].some((name) => process.env[name] !== undefined);
+  const apiEnv = accessConfigured ? process.env : { ...process.env, VECTORIZATION_DEV_LOGIN: "1" };
+
   startProcess(
     "api",
     "uv",
@@ -268,6 +276,7 @@ server.listen(devPort, "127.0.0.1", () => {
       String(apiPort),
     ],
     repoRoot,
+    apiEnv,
   );
 
   startProcess(

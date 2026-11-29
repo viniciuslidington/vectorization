@@ -520,3 +520,26 @@ test("shows the 64-region limit before creating a job", async ({ page }) => {
   await expect(process).toBeEnabled();
   await page.getByRole("button", { name: "Encerrar sessão" }).click();
 });
+
+test("accepts one dropped file and explains why a batch was declined", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Novo arquivo" })).toBeVisible();
+  await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeEnabled();
+  const target = page.locator(".empty-card");
+  const drop = async (count: number) => {
+    const data = await page.evaluateHandle(({ content, count }) => {
+      const transfer = new DataTransfer();
+      for (let index = 0; index < count; index += 1) {
+        transfer.items.add(new File([new Uint8Array(content)], `logos-${index}.pdf`, { type: "application/pdf" }));
+      }
+      return transfer;
+    }, { content: Array.from(pdf), count });
+    await target.dispatchEvent("drop", { dataTransfer: data });
+    await data.dispose();
+  };
+  await drop(2);
+  await expect(target.getByRole("alert")).toHaveText("Envie um arquivo por vez.");
+  await drop(1);
+  await expect(page.getByRole("heading", { name: "logos-0.pdf" })).toBeFocused();
+  await expect(page.getByRole("img", { name: "Prévia da página 1" })).toBeVisible();
+});

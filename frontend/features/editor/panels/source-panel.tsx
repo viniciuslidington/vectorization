@@ -39,6 +39,7 @@ export function SourcePanel({ page, src, error, regions, active, select, origina
   const pointer = useRef<{ id: number; start: Point } | null>(null);
   const drawing = Boolean(drawingFor && drawingFor === active && !busy);
   const framed = page.detection.instances.some((item) => item.method?.name === "preview_raster_frame");
+  const detected = page.detection.instances.length;
 
   useEffect(() => {
     if (drawingFor && (drawingFor !== active || busy)) stopDrawing();
@@ -54,7 +55,7 @@ export function SourcePanel({ page, src, error, regions, active, select, origina
   return <Paper component="section" className="panel canvas-panel" aria-label="Prévia do documento">
     <div className="panel-head">
       <div><h2 className="title-3">Página {page.index + 1}</h2><p className="caption-2">
-        {framed ? "Moldura externa detectada" : `${page.detection.instances.length} candidatas detectadas`}
+        {framed ? "Moldura externa detectada" : `${detected} ${detected === 1 ? "candidata detectada" : "candidatas detectadas"}`}
       </p></div>
       <div className="button-group">
         {active && src && <Button variant="outlined" disabled={busy} onClick={() => {

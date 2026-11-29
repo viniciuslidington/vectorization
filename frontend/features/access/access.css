@@ -1,0 +1,64 @@
+.heading-3 { font-size: 2.25rem; line-height: 2.5rem; font-weight: 600; }
+
+.access-wait {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+}
+.access-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100svh;
+  background: var(--panel);
+}
+.access-cover {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 2rem;
+  padding: clamp(2rem, 5vw, 4rem);
+  background: #181818;
+  color: #fff;
+  overflow: hidden;
+}
+.access-brand { display: flex; align-items: center; gap: .75rem; }
+.access-cover .brand-mark { background: #ccbfff; color: #21144b; }
+.access-cover > p { max-width: 22rem; }
+.access-mobile-brand { display: none; }
+.vector-illustration {
+  position: relative;
+  place-self: center;
+  inline-size: min(80%, 25rem);
+  aspect-ratio: 1;
+}
+.vector-orbit {
+  position: absolute;
+  inset: 16%;
+  border: 1px solid #bca9ff;
+  border-radius: 50%;
+}
+.vector-orbit-back { transform: rotate(-30deg) scaleX(.75) scaleY(1.25); }
+.vector-orbit-front { transform: rotate(30deg) scaleX(.75) scaleY(1.25); border-color: #dcd1ff; background: #bca9ff20; }
+.vector-node { position: absolute; width: .75rem; height: .75rem; border-radius: .125rem; background: #dcd1ff; translate: -50% -50%; }
+.vector-node-top { top: 13%; left: 66%; }
+.vector-node-left { top: 60%; left: 22%; }
+.vector-node-right { top: 40%; left: 78%; }
+.vector-node-bottom { top: 87%; left: 34%; }
+.access-form-panel { display: grid; place-items: center; padding: 3rem 2rem; }
+.access-form { display: grid; width: min(100%, 24rem); gap: 1rem; }
+.access-form h1 { margin-bottom: .5rem; }
+.access-form > div:first-child { margin-bottom: .5rem; }
+.access-form .MuiInputBase-input { min-height: 1.5rem; padding: .75rem; }
+.access-form .MuiButton-root { justify-content: center; }
+
+@media (max-width: 48rem) {
+  .access-page { grid-template-columns: minmax(0, 1fr); }
+  .access-cover { display: none; }
+  .access-form-panel { align-content: center; gap: 2rem; padding: 2rem 1rem; }
+  .access-mobile-brand { display: flex; width: min(100%, 24rem); }
+}

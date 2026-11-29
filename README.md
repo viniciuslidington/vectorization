@@ -36,7 +36,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open [the dev editor](http://127.0.0.1:3000) (override ports with `DEV_PORT`, `NEXT_PORT`, or `API_PORT`).
+Open [the dev editor](http://127.0.0.1:3000) and sign in with `admin` / `admin`. The dev launcher uses this account when no other access settings are provided. Override ports with `DEV_PORT`, `NEXT_PORT`, or `API_PORT`.
 
 To build and serve the static export directly from FastAPI:
 
@@ -47,3 +47,11 @@ uv run --locked --all-extras logo-vectorize-api --editor frontend/out
 ```
 
 Open [the local editor](http://127.0.0.1:8765). Upload a PDF or image, select the regions to process, and download approved logos in SVG, PDF, PNG, TIFF or lossless WebP. Choose A2 or enter custom page dimensions in centimeters after processing the logo. The [local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.
+
+## Run the editor with private access
+
+Set `VECTORIZATION_EMAIL` and `VECTORIZATION_PASSWORD` in the server environment for the initial private account. Use a unique password of at least 16 bytes. These settings also enable sign-in for a local preview. The standalone loopback server runs without sign-in by default. Set `VECTORIZATION_DEV_LOGIN=1` to try the same test account with the static build.
+
+For a hosted editor, also set `VECTORIZATION_PUBLIC_ORIGIN` to the public HTTPS origin, for example `https://editor.example.com`. Serve FastAPI and the static build on that same origin through an HTTPS reverse proxy that preserves the public `Host` header. Keep the FastAPI listener private behind the proxy. A network listener started with `--host 0.0.0.0` requires all three settings.
+
+Use one backend process. Login sessions, uploaded files, and jobs are held in memory and end on restart. Signing out invalidates the session and releases its workspaces.
