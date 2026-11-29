@@ -683,6 +683,27 @@ def test_print_requires_an_owned_approved_asset_and_valid_dimensions():
         with Image.open(BytesIO(png.content)) as image:
             assert image.size == (2362, 3543)
             assert all(abs(dpi - 150) < 0.02 for dpi in image.info["dpi"])
+        small = {"width_mm": 80, "height_mm": 100, "dpi": 150}
+        raster = client.post(endpoint, json={**small, "format": "png"}, headers=owner)
+        assert raster.status_code == 200
+        with Image.open(BytesIO(raster.content)) as png_image:
+            expected = png_image.convert("RGBA")
+        for format_name in ("tiff", "webp"):
+            response = client.post(
+                endpoint, json={**small, "format": format_name}, headers=owner
+            )
+            assert response.status_code == 200, response.text
+            assert response.headers["Content-Type"] == f"image/{format_name}"
+            assert response.headers["Content-Disposition"].endswith(
+                f'-80x100mm.{format_name}"'
+            )
+            with Image.open(BytesIO(response.content)) as image:
+                assert image.format == format_name.upper()
+                assert image.size == (472, 591)
+                assert image.convert("RGBA").tobytes() == expected.tobytes()
+                assert image.getpixel((0, 0))[3] == 0
+                if format_name == "tiff":
+                    assert image.info["dpi"] == (150, 150)
         assert client.delete(f"/v1/jobs/{job['id']}", headers=owner).status_code == 204
         assert client.post(endpoint, json=layout, headers=owner).status_code == 404
 
@@ -713,9 +734,18 @@ def test_app02_can_deliver_an_svg_larger_than_the_source_byte_limit():
         assert len(asset.content) > len(original)
 
 
-@pytest.mark.parametrize("background", ["preserve", "transparent"])
+@pytest.mark.parametrize(
+    "background,accent",
+    [
+        ("preserve", None),
+        ("transparent", None),
+        ("transparent", "red"),
+        ("transparent", "black"),
+    ],
+)
 def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
     background,
+    accent,
 ):
     from hashlib import sha256
     from xml.etree import ElementTree as ET
@@ -727,6 +757,8 @@ def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
     image = Image.new("RGB", (300, 400), "white")
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((10, 12, 289, 387), radius=22, outline="black", width=7)
+    if accent:
+        draw.rectangle((149, 18, 152, 23), fill=accent)
     draw.rectangle((76, 145, 218, 240), fill="black")
     draw.line((0, 0, 299, 0), fill="black")
     png = BytesIO()
@@ -767,6 +799,20 @@ def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
             processed["outcome"]["asset"]["svg"]["sha256"]
             == sha256(asset.content).hexdigest()
         )
+        provenance = processed["outcome"]["asset"]["provenance"]
+        assert {"key": "export.frame_contour", "value": True} in provenance
+        assert ({"key": "export.rounded_frame", "value": True} in provenance) == (
+            not accent
+        )
+        approved_svg = ET.fromstring(asset.content)
+        namespace = {"svg": "http://www.w3.org/2000/svg"}
+        assert (
+            approved_svg.find(".//svg:clipPath/svg:rect[@rx]", namespace) is not None
+        ) == (not accent)
+        if accent:
+            accent_pixels = render_svg(approved_svg, (280, 376)).crop((139, 6, 143, 12))
+            expected_color = (255, 0, 0, 255) if accent == "red" else (0, 0, 0, 255)
+            assert set(accent_pixels.get_flattened_data()) == {expected_color}
         layout = {"width_mm": 70, "height_mm": 94, "dpi": 150}
         endpoint = processed["asset_url"] + "/print"
         sized = client.post(endpoint, headers=auth, json={**layout, "format": "svg"})
@@ -774,11 +820,30 @@ def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
         assert sized.headers["Content-Type"] == "image/svg+xml"
         root = ET.fromstring(sized.content)
         assert (root.get("width"), root.get("height")) == ("70mm", "94mm")
+        if background == "transparent" and not accent:
+            pdf = client.post(
+                endpoint,
+                headers=auth,
+                json={"width_mm": 420, "height_mm": 594, "format": "pdf"},
+            )
+            assert pdf.status_code == 200
+            with pymupdf.open(stream=pdf.content, filetype="pdf") as print_document:
+                page = print_document[0]
+                assert (
+                    page.rect.width * 25.4 / 72,
+                    page.rect.height * 25.4 / 72,
+                ) == pytest.approx((420, 594))
+                assert not page.get_image_info()
+                assert any(
+                    drawing["type"] == "clip"
+                    and sum(item[0] == "c" for item in drawing["items"]) >= 4
+                    for drawing in page.get_drawings(extended=True)
+                )
         png = client.post(endpoint, headers=auth, json={**layout, "format": "png"})
         assert png.status_code == 200
         with Image.open(BytesIO(png.content)) as printed:
             for rendered in (
-                render_svg(ET.fromstring(asset.content), (280, 376)),
+                render_svg(approved_svg, (280, 376)),
                 render_svg(root, (280, 376)),
                 printed.convert("RGBA"),
             ):
@@ -790,6 +855,138 @@ def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
                 )
                 assert rendered.getpixel((w // 2, h // 5)) == (255, 255, 255, 255)
                 assert rendered.getpixel((w // 2, h // 2)) == (0, 0, 0, 255)
+
+
+@pytest.mark.parametrize("accent", [False, True])
+def test_print_reconstructs_a_circular_edge_when_it_has_no_attached_detail(accent):
+    from PIL import ImageDraw
+
+    image = Image.new("RGB", (300, 340), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((10, 10, 289, 329), radius=22, outline="black", width=7)
+    draw.ellipse((41, 39, 258, 256), fill="#ee1d23")
+    draw.ellipse((68, 66, 231, 229), fill="white")
+    draw.line((76, 221, 223, 74), fill="#ee1d23", width=26)
+    draw.rectangle((109, 278, 190, 292), fill="black")
+    if accent:
+        draw.rectangle((145, 37, 154, 38), fill="black")
+    png = BytesIO()
+    image.save(png, format="PNG")
+
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        auth = workspace(client)
+        uploaded = upload(client, auth, png.getvalue())
+        assert uploaded.status_code == 201, uploaded.text
+        document = uploaded.json()
+        job = await_job(
+            client, auth, start_job(client, auth, document["id"], 0).json()["id"]
+        )
+        (processed,) = job["regions"]
+        assert processed["asset_url"] is not None, processed
+        provenance = processed["outcome"]["asset"]["provenance"]
+        circular_edge = {"key": "export.circular_edge", "value": True} in provenance
+        reconstructed = {
+            "key": "export.reconstructed_interior",
+            "value": True,
+        } in provenance
+        assert not accent or not circular_edge
+        assert accent or circular_edge or reconstructed
+        pdf = client.post(
+            processed["asset_url"] + "/print",
+            headers=auth,
+            json={"width_mm": 420, "height_mm": 594, "format": "pdf"},
+        )
+        assert pdf.status_code == 200, pdf.text
+
+    with pymupdf.open(stream=pdf.content, filetype="pdf") as exported:
+        page = exported[0]
+        assert (
+            page.rect.width * 25.4 / 72,
+            page.rect.height * 25.4 / 72,
+        ) == pytest.approx((420, 594))
+        assert not page.get_image_info()
+        assert (
+            any(
+                drawing["color"]
+                == pytest.approx((238 / 255, 29 / 255, 35 / 255), abs=0.001)
+                and sum(item[0] == "c" for item in drawing["items"]) >= 4
+                for drawing in page.get_drawings()
+            )
+            == circular_edge
+        )
+        if accent:
+            points_per_pixel = page.rect.width / 280
+            x = 139.5 * points_per_pixel
+            y = (page.rect.height - 320 * points_per_pixel) / 2 + 28 * points_per_pixel
+            detail = page.get_pixmap(clip=pymupdf.Rect(x - 1, y - 1, x + 1, y + 1))
+            assert all(value <= 16 for value in detail.samples)
+
+
+def test_print_rebuilds_the_inner_symbol_and_dark_details_as_paths():
+    from xml.etree import ElementTree as ET
+
+    from PIL import ImageDraw
+
+    from logo_vectorization.evaluation._svg import render_svg
+
+    svg = ET.fromstring(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 340">'
+        '<rect width="300" height="340" fill="#fff"/>'
+        '<circle cx="150" cy="148" r="105" fill="#ee1d23"/>'
+        '<circle cx="150" cy="148" r="82" fill="#fff"/>'
+        '<path d="M72 85 L87 70 L228 211 L213 226Z" fill="#ee1d23"/>'
+        '<path d="M177 139 C154 112 182 88 202 107 C225 127 190 158 177 139Z" fill="#000"/>'
+        '<path d="M130 270 A20 19 0 1 0 130 308 A20 19 0 1 0 130 270Z '
+        'M130 281 A8 8 0 1 1 130 297 A8 8 0 1 1 130 281Z" fill="#000" fill-rule="evenodd"/>'
+        "</svg>"
+    )
+    artwork = render_svg(svg, (1200, 1360)).resize((300, 340), Image.Resampling.LANCZOS)
+    image = Image.new("RGB", (300, 340), "white")
+    image.paste(artwork.convert("RGB"))
+    ImageDraw.Draw(image).rounded_rectangle(
+        (10, 10, 289, 329), radius=22, outline="black", width=7
+    )
+    png = BytesIO()
+    image.save(png, format="PNG")
+
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        auth = workspace(client)
+        uploaded = upload(client, auth, png.getvalue())
+        assert uploaded.status_code == 201, uploaded.text
+        document = uploaded.json()
+        job = await_job(
+            client, auth, start_job(client, auth, document["id"], 0).json()["id"]
+        )
+        (processed,) = job["regions"]
+        assert processed["asset_url"] is not None, processed
+        assert {"key": "export.reconstructed_interior", "value": True} in processed[
+            "outcome"
+        ]["asset"]["provenance"]
+        pdf = client.post(
+            processed["asset_url"] + "/print",
+            headers=auth,
+            json={"width_mm": 420, "height_mm": 594, "format": "pdf"},
+        )
+        assert pdf.status_code == 200, pdf.text
+
+    with pymupdf.open(stream=pdf.content, filetype="pdf") as exported:
+        page = exported[0]
+        assert not page.get_image_info()
+        fills = page.get_drawings()
+        red = next(
+            drawing
+            for drawing in fills
+            if drawing["fill"]
+            == pytest.approx((238 / 255, 29 / 255, 35 / 255), abs=0.02)
+        )
+        assert sum(item[0] == "c" for item in red["items"]) >= 6
+        assert sum(item[0] == "l" for item in red["items"]) <= 4
+        assert any(
+            drawing["fill"] == pytest.approx((0, 0, 0), abs=0.02)
+            and sum(item[0] == "c" for item in drawing["items"]) > 12
+            and drawing["even_odd"]
+            for drawing in fills
+        )
 
 
 def test_app02_expanding_opaque_raster_retains_its_unchanged_foreground_mask():

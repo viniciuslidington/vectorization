@@ -33,7 +33,11 @@ The baseline pipeline can run one extra attempt after the default trace fails ev
 
 For a confirmed raster frame, the initial trace can preserve the enclosed background even if the requested output is transparent. After that trace passes evaluation, the pipeline fills the detected enclosure to recover its silhouette and clips the SVG to the outer contour. A second evaluation compares the clipped SVG with a raster of the original crop clipped to the same outline. Pixels in the enclosure retain their original paints. An opaque frame with an explicit transparency request needs the clipped candidate to pass before it can be downloaded.
 
+For a confirmed opaque frame with a consistent border and interior band, the local pipeline also fits rounded rectangles to the inner and outer contours. The outer rectangle defines both the painted border and the clip, and the original artwork is retained inside the fitted frame. The fitted ring must overlap the source mask by at least 0.99. Color accents, protrusions and artwork near the edge prevent a fit when the adjustment would affect them. The polygon candidate is evaluated first and remains available when the fit is unavailable, rejected by the unchanged quality gates, or over budget. The fit uses the existing numerical dependencies.
+
 The evaluator compares the new SVG to the original reference using the existing requirements. It replaces the first candidate only when the new candidate passes. The attempt shares the instance and document deadlines and respects explicitly configured tracing presets. [Investigation and implementation results](raster-evaluation-study.md)
+
+For approved opaque framed artwork, the default pipeline can separately retrace large connected interior components whose palette contains nearly identical dark neutral tones. Dominant color remapping keeps the same dark pixel set and leaves the outside frame and distinct light or chromatic paint in their original palette slots. A temporary store holds the trial. The original approved clip remains available if either evaluation fails, if rounded geometry would be lost, or if the trial exceeds its budget.
 
 ## Evidence and downstream evaluation
 

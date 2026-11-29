@@ -6,6 +6,7 @@ import sys
 import warnings
 from importlib.metadata import version
 from io import BytesIO
+from time import monotonic
 from xml.etree import ElementTree as ET
 
 import vtracer  # type: ignore[import-untyped]
@@ -152,7 +153,14 @@ def _trace(
                     )
                     .point([0] * 128 + [255] * 128)
                 )
-    indexed = index_crop(rgba, settings, mask)
+    indexed = index_crop(
+        rgba,
+        settings,
+        mask,
+        dark_merge_deadline=monotonic() + limits.max_instance_seconds
+        if request.merge_dark
+        else None,
+    )
     xmin, ymin, width, height = (
         isolated.local_to_page.inverse().bounds(isolated.bbox).root
     )

@@ -16,7 +16,7 @@ def baseline_pipeline(store: MemoryArtifactStore) -> Pipeline:
     from ..ingestion import IngestionParser
     from ..isolation import BaselineIsolator
     from ..tracing import VTracerRasterTracer
-    from ._frame import clip_frame
+    from ._frame import clip_frame, refine_frame_dark_tones
     from ._reference import make_reference
 
     tracer = VTracerRasterTracer(store)
@@ -31,6 +31,7 @@ def baseline_pipeline(store: MemoryArtifactStore) -> Pipeline:
         PolygonRefiner(store),
         raster_retry=tracer.trace_raster_with_mask,
         frame_clipper=partial(clip_frame, store),
+        dark_tone_refiner=partial(refine_frame_dark_tones, store),
     )
 
 

@@ -40,6 +40,7 @@ from ..core.interfaces import (
     RasterTracer,
     VectorExtractor,
 )
+from ..detection import RASTER_FRAME_METHOD
 
 
 class PeerAwareIsolator(Protocol):
@@ -57,9 +58,20 @@ type ReferenceBuilder = Callable[
     [Page, IsolatedLogo, VectorAsset, Config], EvaluationReference
 ]
 type RasterRetry = Callable[[IsolatedLogo, Config], VectorAsset]
+type DarkToneRefiner = Callable[
+    [
+        LogoInstance,
+        IsolatedLogo,
+        VectorAsset,
+        VectorAsset,
+        EvaluationReference,
+        Callable[[], Config],
+    ],
+    tuple[VectorAsset, QualityReport] | None,
+]
 type FrameClipper = Callable[
-    [LogoInstance, VectorAsset, EvaluationReference, Config],
-    tuple[VectorAsset, EvaluationReference] | None,
+    [LogoInstance, VectorAsset, EvaluationReference, Callable[[], Config]],
+    tuple[VectorAsset, QualityReport] | None,
 ]
 
 
@@ -115,6 +127,7 @@ class Pipeline:
         *,
         raster_retry: RasterRetry | None = None,
         frame_clipper: FrameClipper | None = None,
+        dark_tone_refiner: DarkToneRefiner | None = None,
     ) -> None:
         self._parser = parser
         self._detector = detector
@@ -126,6 +139,7 @@ class Pipeline:
         self._refiner = refiner
         self._raster_retry = raster_retry
         self._frame_clipper = frame_clipper
+        self._dark_tone_refiner = dark_tone_refiner
 
     def inspect(
         self, source: SourceInput, config: Config
@@ -309,17 +323,25 @@ class Pipeline:
                 self._frame_clipper is not None
                 and report.status == QualityStatus.PASSED
             ):
+                unclipped = asset
                 try:
-                    clipped = self._frame_clipper(logo, asset, reference, remaining())
+                    clipped = self._frame_clipper(logo, asset, reference, remaining)
                     if clipped is not None:
-                        clipped_asset, clipped_reference = clipped
-                        clipped_report = self._evaluator.evaluate(
-                            clipped_asset, clipped_reference, remaining()
-                        )
-                        remaining()
-                        if clipped_report.status == QualityStatus.PASSED:
-                            asset, report = clipped_asset, clipped_report
-                            frame_required = False
+                        asset, report = clipped
+                        frame_required = False
+                        if (
+                            self._dark_tone_refiner is not None
+                            and logo.method == RASTER_FRAME_METHOD
+                            and not any(
+                                option.key.startswith("tracing.")
+                                for option in config.options
+                            )
+                        ):
+                            merged = self._dark_tone_refiner(
+                                logo, isolated, unclipped, asset, reference, remaining
+                            )
+                            if merged is not None:
+                                asset, report = merged
                 except StageError:
                     pass
             if frame_required and report.status == QualityStatus.PASSED:

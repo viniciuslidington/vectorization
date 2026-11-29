@@ -37,9 +37,9 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, download }: {
   const heightValid = heightMm >= 10 && heightMm <= 2000;
   const marginValid = marginMm >= 0 && marginMm * 2 < Math.min(widthMm, heightMm);
   const valid = widthValid && heightValid && marginValid;
-  const pngWidth = Math.round(widthMm * dpi / 25.4);
-  const pngHeight = Math.round(heightMm * dpi / 25.4);
-  const canRenderPng = Math.max(pngWidth, pngHeight) <= 8192 && pngWidth * pngHeight <= 40_000_000;
+  const rasterWidth = Math.round(widthMm * dpi / 25.4);
+  const rasterHeight = Math.round(heightMm * dpi / 25.4);
+  const canRenderRaster = Math.max(rasterWidth, rasterHeight) <= 8192 && rasterWidth * rasterHeight <= 40_000_000;
   const pageRatio = widthMm / heightMm;
 
   async function exportFile(format: PrintLayout["format"]) {
@@ -96,7 +96,7 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, download }: {
       </figcaption>
     </figure>}
     <div className="print-fields">
-      <label className="caption-4">Resolução do PNG
+      <label className="caption-4">Resolução da imagem
         <Select native value={String(dpi)} disabled={busy} onChange={(event) => setDpi(event.target.value === "150" ? 150 : 300)}>
           <option value="300">300 DPI · mais detalhe</option>
           <option value="150">150 DPI · arquivo menor</option>
@@ -106,15 +106,17 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, download }: {
     <p id={hint} className="caption-2" aria-live="polite">
       {!widthValid || !heightValid ? "Use medidas de 1 a 200 cm, com até uma casa decimal."
         : !marginValid ? "Use uma margem em centímetros que deixe espaço para o logo."
-        : !canRenderPng ? "O PNG excede o limite. Escolha 150 DPI, reduza a página ou baixe em SVG ou PDF."
-        : `PNG de ${pngWidth} × ${pngHeight} px.`}
+        : !canRenderRaster ? "A imagem excede o limite. Escolha 150 DPI, reduza a página ou baixe em SVG ou PDF."
+        : `${rasterWidth} × ${rasterHeight} px para PNG, TIFF e WebP.`}
     </p>
     <div className="button-group">
       <Button type="button" variant="contained" disabled={busy || !valid} onClick={() => void exportFile("pdf")}>Baixar PDF vetorial</Button>
       <Button type="button" variant="outlined" disabled={busy || !valid} onClick={() => void exportFile("svg")}>Baixar SVG com tamanho</Button>
-      <Button type="button" variant="outlined" disabled={busy || !valid || !canRenderPng} onClick={() => void exportFile("png")}>Baixar PNG para impressão</Button>
+      <Button type="button" variant="outlined" disabled={busy || !valid || !canRenderRaster} onClick={() => void exportFile("png")}>Baixar PNG para impressão</Button>
+      <Button type="button" variant="outlined" disabled={busy || !valid || !canRenderRaster} onClick={() => void exportFile("tiff")}>Baixar TIFF</Button>
+      <Button type="button" variant="outlined" disabled={busy || !valid || !canRenderRaster} onClick={() => void exportFile("webp")}>Baixar WebP</Button>
     </div>
-    {pending && <p className="caption-2" role="status">Preparando {pending.toUpperCase()} para impressão…</p>}
+    {pending && <p className="caption-2" role="status">Preparando {pending === "webp" ? "WebP…" : `${pending.toUpperCase()} para impressão…`}</p>}
     {error && <p className="caption-2 print-error" role="alert">{error}</p>}
   </section>;
 }

@@ -46,4 +46,4 @@ npm --prefix frontend run build
 uv run --locked --all-extras logo-vectorize-api --editor frontend/out
 ```
 
-Open [the local editor](http://127.0.0.1:8765). Upload a PDF or image, select the regions to process, and download the approved logos as SVG, PNG, or a vector PDF sized for printing. Choose A2 or enter custom page dimensions in centimeters after processing the logo. The [local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.
+Open [the local editor](http://127.0.0.1:8765). Upload a PDF or image, select the regions to process, and download approved logos in SVG, PDF, PNG, TIFF or lossless WebP. Choose A2 or enter custom page dimensions in centimeters after processing the logo. The [local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.

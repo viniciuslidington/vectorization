@@ -56,7 +56,7 @@ export type PrintLayout = {
   width_mm: number;
   height_mm: number;
   margin_mm: number;
-  format: "pdf" | "png" | "svg";
+  format: "pdf" | "png" | "svg" | "tiff" | "webp";
   dpi: 150 | 300;
 };
 

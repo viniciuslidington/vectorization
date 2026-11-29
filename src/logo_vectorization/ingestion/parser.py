@@ -95,9 +95,11 @@ class MemoryArtifactStore:
         self._data.update(updates)
         self._resident_bytes = size
 
-    def fork(self, *, max_resident_bytes: int) -> "MemoryArtifactStore":
+    def fork(self, *, max_resident_bytes: int | None = None) -> "MemoryArtifactStore":
         """Give a processor its own artifact index over immutable input bytes."""
-        if self._resident_bytes > max_resident_bytes:
+        if max_resident_bytes is None:
+            max_resident_bytes = self._max_resident_bytes
+        if max_resident_bytes is not None and self._resident_bytes > max_resident_bytes:
             raise ingestion_error(ErrorCode.LIMIT_EXCEEDED)
         child = MemoryArtifactStore(max_resident_bytes=max_resident_bytes)
         child._data = self._data.copy()

@@ -270,5 +270,39 @@ The print export endpoint now accepts SVG and writes the chosen page width and h
 
 Chrome downloaded both new A2 files for the local sign. The 4961 × 7016 PNG and the 420 × 594 mm SVG both rendered with four transparent corners, retained the black frame and kept the white interior opaque. The clipped asset scored 0.975961 SSIM and 0.999784 foreground IoU against the clipped reference. All 279 Python and ten Chrome tests passed. Independent review also exported the design in all three print formats with a 10 mm margin.
 
+## A2 PDF fidelity diagnosis
+
+The attached local A2 PDF was reproduced through the product API from the original JPEG. The regenerated PDF and the attachment rendered pixel-identically at 72 DPI. The page measured 420 × 594 mm with 9,149 vector drawing records and zero embedded raster images. The 579 × 731 source crop fits proportionally at approximately 420 × 530.26 mm and provides about 35 source pixels per printed inch. At 150 DPI, the red sign's bounding rectangle measured 1,954 × 1,954 pixels in both the PDF and a PNG exported from its exact SVG. The PDF and PNG compared at 0.991975 SSIM on white and 0.995733 on black.
+
+The matched clipped SVG contained 9,150 paths and 51,828 straight segments with zero curve commands. The JPEG and the traced SVG measured 0.979048 SSIM in the interior at source scale. The large-format render makes the existing edge steps and small glyph limitations visible. A separate native-resolution render comparison between MuPDF and Poppler at 150 DPI scored 0.998917 SSIM on white. The diagnosis used local artifacts and added no renderer or tracing changes.
+
+A follow-up inspection of the PDF paint records found 9,149 fills in 16 colors, two clipping paths, no Bézier commands, no image objects and no font objects. The dominant red path used 2,688 horizontal or vertical segments, the black frame path used 464, and the outer clipping path used 107 straight segments. The dominant step of 2.0562 pt corresponds to about 0.725 mm on paper. Of 8,202 fills described as one rectangle, 7,042 occupy a single cell on this grid. Three magnified crops of the PDF show the frame, red curve and fragmented small lettering. The supplied PDF itself contains these geometric steps.
+
+## Research on curves and large-format vectorization
+
+An offline sign study compared the pinned VTracer modes on three source-derived masks. Broad spline fitting for the red symbol reduced command count but reached only 0.968540 IoU at its best tested settings. A boundary-based rounded-rectangle fit reached 0.99554 IoU for the complete black frame, and a circle fit reached 0.99960 for the outer red silhouette. These are geometry-only results for one sign. The next candidate is a bounded fit of the frame and its clipping contour, with visual and topology checks on authored holdouts before runtime changes. [Market research, local measurements and acceptance protocol](vectorization-tools-research.md)
+
+## Local rounded frame reconstruction
+
+Confirmed opaque raster frames can use a local fit of their inner and outer rounded rectangles after the original trace and polygon clip pass evaluation. The fitted SVG uses the same outer geometry to paint the border and clip the export. Region and color checks protect the source decorations close to the frame. If any candidate is rejected or the fit runs out of budget, the accepted polygon remains available. Tests cover the two background modes and retain both colored and same-color accents attached to the frame.
+
+On the sign JPEG and PNG the fit passed with foreground IoU 0.999596 and topology 1.0. SSIM was 0.958571 for JPEG and 0.955351 for PNG against the clipped raster reference. This score is lower than with the pixel-contour candidate because the shaped edge changes the source pixels. The exported JPEG-derived A2 PDF retained 420 × 594 mm, zero raster images and an outer clip of four straight sides and four cubic curves. The previous PDF's clip had 107 straight segments. The red symbol and small lettering use the existing tracing route. No paid service or new dependency is used.
+
+All 281 Python tests passed. The A2 PDF regression verified cubic clipping and physical dimensions. Independent review reproduced fallback for attached red and black accents.
+
+## Hand and phone detail diagnosis
+
+The same JPEG crop, sized SVG and A2 PDF were aligned for inspection of the hand and phone. The white highlights of the phone and the white breaks near the fingers and the red diagonal were visible in the JPEG. Deep in the source dark paint, 284,528 samples on a four-times grid had no near-white samples or alpha below 250 in either export. In that region the SVG used two flat dark colors, including RGB (9, 10, 12) and black. The PDF render retained opacity and introduced intermediate gray values near boundaries between the dark fills. The visual block pattern is consistent with source JPEG tone variations becoming discrete vector fills. This is separate from the edge stair steps and the unmodified outline of the hand. The relative severity of a specific spot can be checked against the source at its exact position.
+
+## Local dark-tone consolidation and additional exports
+
+The framed raster route now retries large connected dark interior components that are mostly one neutral tone. The trial keeps the dark pixel set, uses the original quality reference, and checks the finished clip before publishing. The pre-existing approved version is available when the trial is rejected or exceeds its budget. The region-specific check also requires preserving previously approved rounded geometry.
+
+In the hand of the local sign, the 11,279 sampled interior pixels of the main dark component changed from two dark tones to one. The 18,020 sampled bright interior pixels in the same hand/phone crop were byte-identical. The new JPEG-derived A2 asset passed at 0.958987 SSIM and 0.999596 foreground IoU with passing topology and retained the rounded frame. An offline shape-only check of the dark hand reached 0.979175 IoU with the default VTracer spline and 0.975993 with polygon fitting. The production tonal pass retains the contour geometry.
+
+The sized export panel now offers TIFF with DPI and lossless WebP. Both preserve transparent pixels, share the A2 placement and raster budget, and use existing local encoders. The private A2 case produced RGBA files at 4961 × 7016 pixels with alpha zero in the outer padding. TIFF carried 300 DPI, and WebP used the delivered pixel size. [Format research](export-formats-research.md)
+
+All 283 Python and ten Chrome tests passed. Independent review verified the hand and phone sample and the fallback when the optional tonal pass fails.
+
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.

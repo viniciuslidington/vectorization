@@ -288,9 +288,17 @@ with Image.open(sys.argv[1]) as png:
   }));
   expect(inset.top).toBeCloseTo(100 / 60);
   expect(inset.left).toBeCloseTo(100 / 40);
-  await print.getByLabel("Resolução do PNG").selectOption("150");
+  await print.getByLabel("Resolução da imagem").selectOption("150");
   await expect(print.getByText(/2362 × 3543 px/)).toBeVisible();
-  await print.getByLabel("Resolução do PNG").selectOption("300");
+  await print.getByLabel("Largura em cm").fill("8");
+  await print.getByLabel("Altura em cm").fill("10");
+  const tiff = await download(page, "Baixar TIFF");
+  const webp = await download(page, "Baixar WebP");
+  expect(tiff.suggestedFilename()).toBe("logo-1-80x100mm.tiff");
+  expect(webp.suggestedFilename()).toBe("logo-1-80x100mm.webp");
+  await print.getByLabel("Largura em cm").fill("40");
+  await print.getByLabel("Altura em cm").fill("60");
+  await print.getByLabel("Resolução da imagem").selectOption("300");
   const sized = await download(page, "Baixar PNG para impressão");
   expect(sized.suggestedFilename()).toBe("logo-1-400x600mm.png");
   execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `

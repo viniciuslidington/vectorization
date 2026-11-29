@@ -3,11 +3,14 @@
 from collections import Counter
 from dataclasses import dataclass
 from math import ceil
+from time import monotonic
 from typing import cast
 
 from PIL import Image, ImageChops, ImageFilter
 
 from logo_vectorization.core import ErrorCode
+from logo_vectorization.detection._geometry import DetectionLimit
+from logo_vectorization.detection._raster import regions
 
 from ._protocol import Settings, TraceError
 
@@ -183,8 +186,68 @@ def _masked_indices(
     return Image.composite(remap(foreground), remap(backdrop), mask)
 
 
+def _merge_dark_components(
+    indices: Image.Image, palette: tuple[RGB, ...], deadline: float
+) -> Image.Image:
+    neutral = {
+        index
+        for index, color in enumerate(palette)
+        if max(color) <= 24 and max(color) - min(color) <= 12
+    }
+    if len(neutral) < 2:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    width, height = indices.size
+    dark = indices.point([255 if index in neutral else 0 for index in range(256)])
+    try:
+        components = regions(dark, 10_000, deadline)
+    except DetectionLimit as error:
+        raise TraceError(error.code) from None
+    original = indices.tobytes()
+    merged = bytearray(original)
+    changed = False
+    for component in components:
+        if monotonic() >= deadline:
+            raise TraceError(ErrorCode.TIMEOUT)
+        left, top, right, bottom = component.bounds
+        if (
+            component.pixel_count < max(128, width * height // 200)
+            or left == 0
+            or top == 0
+            or right == width
+            or bottom == height
+        ):
+            continue
+        counts: Counter[int] = Counter()
+        for run in component.runs:
+            counts.update(original[run.y * width + run.start : run.y * width + run.end])
+        dominant = max(counts, key=counts.__getitem__)
+        if len(counts) < 2 or counts[dominant] < 0.6 * component.pixel_count:
+            continue
+        if any(
+            max(
+                abs(a - b)
+                for a, b in zip(palette[index], palette[dominant], strict=True)
+            )
+            > 16
+            for index in counts
+        ):
+            continue
+        for run in component.runs:
+            merged[run.y * width + run.start : run.y * width + run.end] = bytes(
+                [dominant]
+            ) * (run.end - run.start)
+        changed = True
+    if not changed:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    return Image.frombytes("L", indices.size, bytes(merged))
+
+
 def index_crop(
-    image: Image.Image, settings: Settings, mask: Image.Image | None = None
+    image: Image.Image,
+    settings: Settings,
+    mask: Image.Image | None = None,
+    *,
+    dark_merge_deadline: float | None = None,
 ) -> IndexedCrop:
     rgb = image.convert("RGB")
     source_alpha = image.getchannel("A")
@@ -201,6 +264,13 @@ def index_crop(
         if source_alpha.getextrema() != (255, 255):
             raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
         indices = _masked_indices(rgb, mask, palette)
+        indexed = Image.frombytes("P", indices.size, indices.tobytes())
+        indexed.putpalette([value for color in palette for value in color])
+        decoded = indexed.convert("RGB")
+    if dark_merge_deadline is not None:
+        if source_alpha.getextrema() != (255, 255):
+            raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+        indices = _merge_dark_components(indices, palette, dark_merge_deadline)
         indexed = Image.frombytes("P", indices.size, indices.tobytes())
         indexed.putpalette([value for color in palette for value in color])
         decoded = indexed.convert("RGB")

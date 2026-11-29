@@ -1,4 +1,5 @@
 from io import BytesIO
+from time import monotonic
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -23,8 +24,30 @@ from logo_vectorization.detection import BaselineDetector
 from logo_vectorization.ingestion import IngestionParser, MemoryArtifactStore
 from logo_vectorization.isolation import BaselineIsolator
 from logo_vectorization.tracing import VTracerRasterTracer
+from logo_vectorization.tracing._palette import index_crop
+from logo_vectorization.tracing._protocol import Settings
 
 SVG = {"s": "http://www.w3.org/2000/svg"}
+
+
+def test_dark_merge_recolors_only_an_interior_component_and_retains_its_hole():
+    image = Image.new("RGBA", (100, 100), "white")
+    draw = ImageDraw.Draw(image)
+    dark = (9, 10, 12)
+    draw.rectangle((0, 0, 99, 5), fill="black")
+    draw.rectangle((25, 0, 40, 5), fill=dark)
+    draw.rectangle((20, 20, 79, 79), fill=dark)
+    draw.rectangle((24, 24, 32, 32), fill="black")
+    draw.rectangle((38, 38, 61, 61), fill="white")
+    draw.rectangle((56, 26, 65, 34), fill=(4, 4, 24))
+
+    baseline = index_crop(image, Settings())
+    merged = index_crop(image, Settings(), dark_merge_deadline=monotonic() + 5)
+    for point in ((25, 1), (3, 1), (45, 45), (62, 30)):
+        assert merged.indices.getpixel(point) == baseline.indices.getpixel(point)
+    assert baseline.indices.getpixel((26, 26)) != baseline.indices.getpixel((35, 35))
+    assert merged.indices.getpixel((26, 26)) == baseline.indices.getpixel((35, 35))
+    assert merged.alpha.tobytes() == baseline.alpha.tobytes()
 
 
 def encode(image, format="PNG", **options):

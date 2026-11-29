@@ -18,14 +18,14 @@ def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
     if 2 * layout.margin_mm >= min(layout.width_mm, layout.height_mm):
         raise ApiError(422, "INVALID_REQUEST", "Margin must leave room for the logo.")
     pixels: tuple[int, int] | None = None
-    if layout.format == "png":
+    if layout.format in {"png", "tiff", "webp"}:
         pixels = (
             round(layout.width_mm * layout.dpi / 25.4),
             round(layout.height_mm * layout.dpi / 25.4),
         )
         if max(pixels) > 8192 or pixels[0] * pixels[1] > 40_000_000:
             raise ApiError(
-                422, "LIMIT_EXCEEDED", "PNG dimensions exceed the print limit."
+                422, "LIMIT_EXCEEDED", "Raster dimensions exceed the export limit."
             )
 
     if not _RENDER_SLOT.acquire(blocking=False):
@@ -55,11 +55,16 @@ def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
                 timeout=min(30, config.limits.max_instance_seconds),
                 check=False,
             )
-            marker = {"pdf": b"%PDF-", "png": b"\x89PNG\r\n\x1a\n", "svg": b"<svg"}[
-                layout.format
-            ]
             output.seek(0)
-            if completed.returncode == 0 and output.read(len(marker)) == marker:
+            header = output.read(12)
+            valid = {
+                "pdf": header.startswith(b"%PDF-"),
+                "png": header.startswith(b"\x89PNG\r\n\x1a\n"),
+                "svg": header.startswith(b"<svg"),
+                "tiff": header.startswith((b"II*\x00", b"MM\x00*")),
+                "webp": header.startswith(b"RIFF") and header[8:12] == b"WEBP",
+            }
+            if completed.returncode == 0 and valid[layout.format]:
                 output.seek(0)
                 result = output.read(_MAX_OUTPUT_BYTES + 1)
                 if len(result) <= _MAX_OUTPUT_BYTES:

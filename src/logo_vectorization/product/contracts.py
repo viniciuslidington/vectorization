@@ -34,7 +34,7 @@ class PrintRequest(ProductModel):
     width_mm: Annotated[int, Field(ge=10, le=2000)]
     height_mm: Annotated[int, Field(ge=10, le=2000)]
     margin_mm: Annotated[int, Field(ge=0, lt=1000)] = 0
-    format: Literal["pdf", "png", "svg"]
+    format: Literal["pdf", "png", "svg", "tiff", "webp"]
     dpi: Literal[150, 300] = 300
 
 

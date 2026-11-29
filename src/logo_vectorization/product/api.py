@@ -394,7 +394,13 @@ def create_app(
         },
         responses={
             200: {
-                "content": {"application/pdf": {}, "image/png": {}, "image/svg+xml": {}}
+                "content": {
+                    "application/pdf": {},
+                    "image/png": {},
+                    "image/svg+xml": {},
+                    "image/tiff": {},
+                    "image/webp": {},
+                }
             }
         },
         response_class=Response,
@@ -419,6 +425,8 @@ def create_app(
                 "pdf": "application/pdf",
                 "png": "image/png",
                 "svg": "image/svg+xml",
+                "tiff": "image/tiff",
+                "webp": "image/webp",
             }[layout.format],
             headers={
                 "Content-Disposition": f'attachment; filename="logo-{region_id}-{layout.width_mm}x{layout.height_mm}mm.{layout.format}"',

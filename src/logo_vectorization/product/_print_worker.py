@@ -84,11 +84,16 @@ def main() -> None:
         sys.stdout.buffer.write(ET.tostring(page, encoding="utf-8"))
         return
 
-    png = BytesIO()
-    render_svg(page, (pixels[0], pixels[1])).save(
-        png, format="PNG", dpi=(layout.dpi, layout.dpi)
-    )
-    sys.stdout.buffer.write(png.getbuffer())
+    image = render_svg(page, (pixels[0], pixels[1]))
+    raster = BytesIO()
+    dpi = (layout.dpi, layout.dpi)
+    if layout.format == "tiff":
+        image.save(raster, format="TIFF", dpi=dpi, compression="tiff_adobe_deflate")
+    elif layout.format == "webp":
+        image.save(raster, format="WEBP", lossless=True, exact=True)
+    else:
+        image.save(raster, format="PNG", dpi=dpi)
+    sys.stdout.buffer.write(raster.getbuffer())
 
 
 if __name__ == "__main__":

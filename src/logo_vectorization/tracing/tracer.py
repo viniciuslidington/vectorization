@@ -59,8 +59,22 @@ class VTracerRasterTracer:
     ) -> VectorAsset:
         return self._trace(isolated, config, use_mask=True)
 
+    def trace_raster_merged_dark(
+        self, isolated: IsolatedLogo, baseline: VectorAsset, config: Config
+    ) -> VectorAsset:
+        use_mask = any(
+            option.key == "tracing.mask_preserving" and option.value is True
+            for option in baseline.provenance
+        )
+        return self._trace(isolated, config, use_mask=use_mask, merge_dark=True)
+
     def _trace(
-        self, isolated: IsolatedLogo, config: Config, *, use_mask: bool
+        self,
+        isolated: IsolatedLogo,
+        config: Config,
+        *,
+        use_mask: bool,
+        merge_dark: bool = False,
     ) -> VectorAsset:
         crop = isolated.crop
         if (
@@ -86,7 +100,12 @@ class VTracerRasterTracer:
             if not selection.paints:
                 raise TraceError(ErrorCode.INVALID_INPUT)
             svg, report = self._run(
-                isolated, crop.artifact, config, settings, mask=mask
+                isolated,
+                crop.artifact,
+                config,
+                settings,
+                mask=mask,
+                merge_dark=merge_dark,
             )
         except TraceError as error:
             raise StageError(_issue(isolated, error.code)) from None
@@ -135,6 +154,8 @@ class VTracerRasterTracer:
             )
         if use_mask:
             provenance.append(Option(key="tracing.mask_preserving", value=True))
+        if merge_dark:
+            provenance.append(Option(key="tracing.dark_tones_merged", value=True))
         issues = isolated.issues
         if report.palette_review:
             issues += (
@@ -171,6 +192,7 @@ class VTracerRasterTracer:
         settings: Settings,
         *,
         mask: ArtifactRef | None = None,
+        merge_dark: bool = False,
     ) -> tuple[bytes, Response]:
         limits = config.limits
         cap = limits.max_decompressed_bytes_per_document or 256 * 1024 * 1024
@@ -199,6 +221,7 @@ class VTracerRasterTracer:
                 config=config,
                 settings=settings,
                 mask_bytes=len(mask_payload),
+                merge_dark=merge_dark,
             )
             .model_dump_json()
             .encode()

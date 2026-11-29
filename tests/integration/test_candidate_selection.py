@@ -30,10 +30,11 @@ from logo_vectorization.core import (
     local_to_page,
     resolve_config,
 )
+from logo_vectorization.detection import RASTER_FRAME_METHOD
 from logo_vectorization.pipeline import engine
 
 
-def stages(*, raster_retry=None):
+def stages(*, raster_retry=None, frame_clipper=None, dark_tone_refiner=None):
     fixture = (
         Path(__file__).resolve().parents[1] / "fixtures/foundation/successful.json"
     )
@@ -44,6 +45,9 @@ def stages(*, raster_retry=None):
         original.outcomes,
     )
     (logo,) = detection.instances
+    if frame_clipper is not None:
+        logo = logo.model_copy(update={"method": RASTER_FRAME_METHOD})
+        detection = detection.model_copy(update={"instances": (logo,)})
     source_ref = document.pages[0].components[0].source_ref
     mask = None
     if raster_retry is not None:
@@ -121,6 +125,8 @@ def stages(*, raster_retry=None):
         evaluator,
         refiner,
         raster_retry=raster_retry,
+        frame_clipper=frame_clipper,
+        dark_tone_refiner=dark_tone_refiner,
     )
     return (
         pipeline,
@@ -130,6 +136,25 @@ def stages(*, raster_retry=None):
         outcome.report,
         SourceInput(artifact=document.source_ref),
     )
+
+
+def test_dark_merge_timeout_keeps_the_previously_approved_frame_clip():
+    clipper = Mock()
+    refine = Mock()
+    pipeline, evaluator, _, (baseline, clipped), report, source = stages(
+        frame_clipper=clipper, dark_tone_refiner=refine
+    )
+    evaluator.evaluate.return_value = report.model_copy(
+        update={"asset_id": baseline.id}
+    )
+    clipper.return_value = (clipped, report.model_copy(update={"asset_id": clipped.id}))
+    refine.side_effect = StageError(
+        Issue.create(ErrorCode.TIMEOUT, Scope.INSTANCE, Stage.TRACING, baseline.logo_id)
+    )
+    (outcome,) = pipeline.process(source, resolve_config()).outcomes
+    assert outcome.status == ProcessingStatus.APPROVED
+    assert outcome.asset == clipped
+    assert refine.call_args.args[2:4] == (baseline, clipped)
 
 
 @pytest.mark.parametrize(
