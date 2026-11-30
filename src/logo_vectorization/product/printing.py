@@ -33,7 +33,7 @@ def _render_slot() -> Iterator[None]:
 
 
 def _render(
-    svg: bytes,
+    svgs: tuple[bytes, ...],
     options: PrintRequest | OutlineStyle,
     config: Config,
     deadline: float,
@@ -56,7 +56,8 @@ def _render(
             TemporaryDirectory(prefix="logo-print-") as directory,
             TemporaryFile() as output,
         ):
-            payload = json.dumps([settings, pixels]).encode() + b"\n" + svg
+            header = json.dumps([settings, pixels, [len(svg) for svg in svgs]]).encode()
+            payload = b"".join((header, b"\n", *svgs))
             completed = run(
                 (
                     *worker_command("logo_vectorization.product._print_worker"),
@@ -102,7 +103,7 @@ def render_outline(svg: bytes, outline: OutlineStyle, config: Config) -> bytes:
         return svg
     with _render_slot():
         deadline = monotonic() + min(30, config.limits.max_instance_seconds)
-        return _render(svg, outline, config, deadline)
+        return _render((svg,), outline, config, deadline)
 
 
 def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
@@ -131,5 +132,19 @@ def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
         )
         deadline = started + min(seconds, config.limits.max_instance_seconds)
         if layout.outline != "none":
-            svg = _render(svg, layout.outline, config, min(deadline, started + 30))
-        return _render(svg, layout, config, deadline, pixels)
+            svg = _render((svg,), layout.outline, config, min(deadline, started + 30))
+        return _render((svg,), layout, config, deadline, pixels)
+
+
+def render_job_pdf(
+    svgs: tuple[bytes, ...], config: Config, width_mm: int, height_mm: int
+) -> bytes:
+    layout = PrintRequest(
+        width_mm=width_mm,
+        height_mm=height_mm,
+        margin_mm=min(10, min(width_mm, height_mm) // 10),
+        format="pdf",
+    )
+    with _render_slot():
+        deadline = monotonic() + min(120, config.limits.max_instance_seconds)
+        return _render(svgs, layout, config, deadline)

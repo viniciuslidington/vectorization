@@ -3,7 +3,7 @@ import type { Download, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { DocumentView, Job } from "../lib/api";
+import type { DocumentView, Job, Selection } from "../lib/api";
 
 const root = resolve(process.cwd(), "..");
 let pdf: Buffer;
@@ -32,7 +32,7 @@ test.beforeAll(() => {
 });
 
 async function openFixture(page: Page, buffer = pdf) {
-  await page.goto("/");
+  await page.goto("/mesa");
   const flow = page.getByRole("region", { name: "Etapas da vetorização" });
   await expect(flow.locator('[aria-current="step"]')).toHaveText("1Enviar");
   const upload = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/documents");
@@ -52,7 +52,39 @@ async function download(page: Page, button: string): Promise<Download> {
   return event;
 }
 
+test("applies the document background across pages and saves individual exceptions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const original = await openFixture(page, multipage);
+  const general = page.getByLabel("Fundo geral", { exact: true });
+  const individual = page.getByRole("combobox", { name: "Fundo da região", exact: true });
+  await expect(general).toHaveValue("preserve");
+  await general.selectOption("transparent");
+  await expect(individual).toHaveValue("transparent");
+  await page.getByLabel("Página", { exact: true }).selectOption("1");
+  await expect(individual).toHaveValue("transparent");
+  await individual.selectOption("preserve");
+  await expect(general).toHaveValue("");
+  await expect(general.locator("option:checked")).toHaveText("Fundos personalizados");
+
+  const saving = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/selection"));
+  await page.getByRole("button", { name: "Salvar seleção" }).click();
+  const response = await saving;
+  expect(response.status()).toBe(200);
+  const saved = await response.json() as Selection;
+  const exception = original.selection.regions.find((region) => region.page_index === 1)!.id;
+  expect(saved.regions).toEqual(original.selection.regions.map((region) => ({
+    ...region,
+    background: region.id === exception ? "preserve" : "transparent",
+  })));
+  await expect(general).toHaveValue("");
+  await expect(individual).toHaveValue("preserve");
+  await page.getByLabel("Página", { exact: true }).selectOption("0");
+  await expect(individual).toHaveValue("transparent");
+  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
+});
+
 test("edits the four-logo detection, processes two regions and downloads their independent SVGs", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const original = await openFixture(page);
@@ -87,22 +119,28 @@ test("edits the four-logo detection, processes two regions and downloads their i
   const resume = page.getByRole("button", { name: "Ver processamento" });
   await expect(resume).toBeFocused();
   await resume.click();
+  const assetResponse = Promise.withResolvers<void>();
+  await page.route("**/assets/**", async (route) => {
+    await assetResponse.promise;
+    await route.continue();
+  }, { times: 1 });
   await processing.getByRole("button", { name: "Retomar consulta" }).click();
   await expect(result.getByRole("status")).toHaveText("Concluído · 2 de 2 regiões", { timeout: 20_000 });
+  await expect(page).toHaveURL(/\?tela=resultados$/);
+  await expect(page.getByRole("main", { name: "Resultados da vetorização" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Processar seleção" })).toHaveCount(0);
+  await expect(left).toHaveCount(0);
+  await expect(page.locator(".workspace-grid")).toHaveCount(0);
   await expect(processing).toBeHidden();
   await expect(result.getByRole("heading", { name: "Processamento" })).toBeFocused();
   await expect(flow.locator('[aria-current="step"]')).toHaveText("4Baixar");
   await expect(result.getByRole("button", { name: "Exportar com tamanho" })).toHaveCount(2);
   await expect(result.getByRole("button", { name: "Baixar SVG" })).toHaveCount(2);
 
-  const assetResponse = Promise.withResolvers<void>();
-  await page.route("**/assets/**", async (route) => {
-    await assetResponse.promise;
-    await route.continue();
-  }, { times: 1 });
-  await result.getByRole("button", { name: "Comparar" }).first().click();
   const compare = page.getByRole("region", { name: "Comparação do SVG aprovado" });
   const comparisonHeading = compare.getByRole("heading", { name: "Comparação visual" });
+  await expect(compare.getByRole("region", { name: "Exportação para impressão" })).toBeVisible();
+  await result.getByRole("button", { name: "Comparar" }).first().click();
   await expect(comparisonHeading).toBeFocused();
   await expect(flow.getByRole("status")).toContainText("Escolha o tamanho e o formato");
   await expect(compare.locator('[data-surface="checker"]')).toHaveCount(2);
@@ -190,6 +228,29 @@ with pymupdf.open(sys.argv[1]) as document:
   }, await readFile(await sizedSvg.path(), "utf8"));
   expect(dimensions).toEqual(["420mm", "594mm"]);
 
+  const batch = result.getByRole("form", { name: "Exportação em lote" });
+  const batchSize = batch.getByRole("combobox", { name: "Tamanho do PDF em lote" });
+  await expect(batchSize).toHaveValue("a4");
+  await batchSize.selectOption("a4-landscape");
+  await expect(batchSize.locator("option:checked")).toContainText("29,7 × 21 cm");
+  await batchSize.selectOption("custom");
+  const batchWidth = batch.getByLabel("Largura em cm");
+  await batchWidth.fill("201");
+  await expect(batch.getByRole("button", { name: "Baixar tudo em PDF" })).toBeDisabled();
+  await batchWidth.fill("35.5");
+  await batch.getByLabel("Altura em cm").fill("22");
+  const batchPdf = await download(page, "Baixar tudo em PDF");
+  expect(batchPdf.suggestedFilename()).toBe("logomarcas.pdf");
+  execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
+import sys
+import pymupdf
+
+with pymupdf.open(sys.argv[1]) as document:
+    assert len(document) == 2
+    for page in document:
+        assert abs(page.rect.width * 25.4 / 72 - 355) < 0.01
+        assert abs(page.rect.height * 25.4 / 72 - 220) < 0.01
+`, await batchPdf.path()], { cwd: root });
   const zip = await download(page, "Baixar ZIP");
   expect(svg.suggestedFilename()).toBe("logo-1.svg");
   expect(zip.suggestedFilename()).toBe("logos.zip");
@@ -205,7 +266,6 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     assert archive.read(info["assets"][0]["file"]) == pathlib.Path(sys.argv[2]).read_bytes()
 `, await zip.path(), await svg.path(), ...selection.regions.filter((item: { enabled: boolean }) => item.enabled).map((item: { id: string }) => item.id)], { cwd: root });
 
-  await expect.poll(() => page.locator(".canvas-space").evaluate((canvas) => canvas.scrollWidth - canvas.clientWidth)).toBe(0);
   await page.screenshot({ path: testInfo.outputPath("editor-desktop.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 850 });
   await result.getByRole("button", { name: "Exportar com tamanho" }).first().click();
@@ -221,14 +281,31 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   expect(framePositions[0]).toBeLessThan(framePositions[1]);
   await page.screenshot({ path: testInfo.outputPath("editor-mobile.png"), fullPage: true });
   expect(errors).toEqual([]);
+
+  await page.goBack();
+  await expect(left).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "quatro-logos.pdf" })).toBeFocused();
+  await page.goForward();
+  await expect(page).toHaveURL(/\?tela=resultados$/);
+  await expect(result.getByRole("button", { name: "Baixar SVG" })).toHaveCount(2);
+  const resultsShortcut = page.getByRole("link", { name: "Ir para os resultados" });
+  await resultsShortcut.focus();
+  await resultsShortcut.press("Enter");
+  await expect(page).toHaveURL(/\?tela=resultados#workspace$/);
+  await page.getByRole("button", { name: "Voltar aos ajustes" }).click();
+  await expect(page).not.toHaveURL(/tela=resultados/);
+  await expect(left).toBeVisible();
+  await expect.poll(() => page.locator(".canvas-space").evaluate((canvas) => canvas.scrollWidth - canvas.clientWidth)).toBe(0);
   await page.getByLabel("Fundo da região").selectOption("transparent");
-  const previousSettings = result.getByText(/Os downloads usam os ajustes da última vetorização/);
-  await expect(previousSettings).toBeVisible();
   const save = page.getByRole("button", { name: "Salvar seleção" });
   await save.click();
   await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Ver resultados" }).click();
+  const previousSettings = result.getByText(/Os downloads usam os ajustes da última vetorização/);
   await expect(previousSettings).toBeVisible();
   await result.getByRole("button", { name: "Remover resultado" }).click();
+  await expect(page).not.toHaveURL(/tela=resultados/);
   await expect(flow.locator('[aria-current="step"]')).toHaveText("2Ajustar");
   await expect(page.getByRole("heading", { name: "quatro-logos.pdf" })).toBeFocused();
   await page.getByRole("button", { name: "Encerrar sessão" }).click();
@@ -258,7 +335,9 @@ test("chooses an independent outline per logo and exports the current preview", 
   expect(original.suggestedFilename()).toBe("logo-1.svg");
   await expect(outline(0)).toHaveValue("none");
   await expect(outline(1)).toHaveValue("none");
+  const black = compare.getByRole("img", { name: "SVG com contorno preto" });
   await outline(0).selectOption("black");
+  await expect(black).toBeVisible();
   await outline(1).selectOption("white");
   await rows.nth(1).getByRole("button", { name: "Comparar" }).click();
   const white = compare.getByRole("img", { name: "SVG com contorno branco" });
@@ -268,7 +347,6 @@ test("chooses an independent outline per logo and exports the current preview", 
   await rows.nth(1).getByRole("button", { name: "Baixar SVG" }).click();
   expect((await whiteEvent).suggestedFilename()).toBe("logo-2-contorno-branco.svg");
   await rows.nth(0).getByRole("button", { name: "Comparar" }).click();
-  const black = compare.getByRole("img", { name: "SVG com contorno preto" });
   await expect(black).toBeVisible();
   await expect(outline(0)).toHaveValue("black");
   await expect(outline(1)).toHaveValue("white");
@@ -353,6 +431,66 @@ with Image.open(sys.argv[1]) as image:
   await page.getByRole("button", { name: "Encerrar sessão" }).click();
 });
 
+test("exports additional paper sizes and restores the saved size after reload", async ({ page }) => {
+  test.setTimeout(60_000);
+
+  async function openPrintExport() {
+    await openFixture(page);
+    for (const number of [2, 3, 4]) {
+      await page.getByRole("checkbox", { name: `Processar região ${number}`, exact: true }).uncheck();
+    }
+    await page.getByRole("button", { name: "Processar seleção" }).click();
+    const result = page.getByRole("region", { name: "Processamento" });
+    await expect(result.getByRole("status")).toHaveText("Concluído · 1 de 1 regiões", { timeout: 20_000 });
+    await result.getByRole("button", { name: "Exportar com tamanho" }).click();
+    return page.getByRole("region", { name: "Exportação para impressão" });
+  }
+
+  const print = await openPrintExport();
+  const paper = print.getByLabel("Tamanho da página");
+  const preview = print.getByRole("figure", { name: "Prévia da página para impressão" });
+  const save = print.getByRole("button", { name: "Salvar como padrão" });
+  const status = print.getByText(/Padrão salvo neste navegador/);
+  await expect(paper).toHaveValue("a2");
+  await expect(paper.locator("option")).toHaveCount(15);
+  await paper.selectOption("a4-landscape");
+  await expect(preview).toContainText("29,7 × 21 cm");
+  const a4 = await download(page, "Baixar SVG com tamanho");
+  expect(a4.suggestedFilename()).toBe("logo-1-297x210mm.svg");
+  const a4Svg = await readFile(await a4.path(), "utf8");
+  expect(a4Svg).toContain('width="297mm"');
+  expect(a4Svg).toContain('height="210mm"');
+
+  await paper.selectOption("custom");
+  await print.getByLabel("Largura em cm").fill("0");
+  await expect(save).toBeDisabled();
+  await print.getByLabel("Largura em cm").fill("100");
+  await print.getByLabel("Altura em cm").fill("100");
+  await expect(preview).toContainText("100 × 100 cm");
+  await save.click();
+  await expect(status).toHaveText("Padrão salvo neste navegador · 100 × 100 cm");
+  await expect(save).toBeDisabled();
+  await paper.selectOption("a3");
+  await expect(preview).toContainText("29,7 × 42 cm");
+  await expect(status).toContainText("100 × 100 cm");
+  await page.getByRole("button", { name: "Encerrar sessão" }).click();
+  await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeVisible();
+
+  const reopened = await openPrintExport();
+  await expect(reopened.getByLabel("Tamanho da página")).toHaveValue("custom");
+  await expect(reopened.getByLabel("Largura em cm")).toHaveValue("100");
+  await expect(reopened.getByLabel("Altura em cm")).toHaveValue("100");
+  const square = await download(page, "Baixar SVG com tamanho");
+  expect(square.suggestedFilename()).toBe("logo-1-1000x1000mm.svg");
+  const squareSvg = await readFile(await square.path(), "utf8");
+  expect(squareSvg).toContain('width="1000mm"');
+  expect(squareSvg).toContain('height="1000mm"');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(reopened.getByRole("button", { name: "Salvar como padrão" })).toBeVisible();
+  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBe(390);
+  await page.getByRole("button", { name: "Encerrar sessão" }).click();
+});
+
 test("preserves the transparent center of an approved logo when exporting PNG", async ({ page }) => {
   const ring = execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
 import sys
@@ -364,7 +502,7 @@ draw.rectangle((24, 24, 95, 95), fill="#435698")
 draw.rectangle((45, 45, 74, 74), fill=(0, 0, 0, 0))
 image.save(sys.stdout.buffer, format="PNG")
 `], { cwd: root });
-  await page.goto("/");
+  await page.goto("/mesa");
   await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeEnabled();
   await page.getByLabel("Escolher arquivo", { exact: true }).setInputFiles({
     name: "anel.png", mimeType: "image/png", buffer: ring,
@@ -467,6 +605,7 @@ test("records merge and split, exposes partial outcomes and protects assets", as
   const job = await (await finished).json() as Job;
   const results = page.getByRole("region", { name: "Processamento" });
   await expect(results.getByRole("status")).toHaveText("Resultado parcial · 2 de 2 regiões");
+  await expect(page).toHaveURL(/\?tela=resultados$/);
   await expect(results.getByText(/Em revisão/)).toBeVisible();
   await expect(results.getByRole("button", { name: "Baixar SVG" })).toHaveCount(1);
 
@@ -476,9 +615,14 @@ test("records merge and split, exposes partial outcomes and protects assets", as
     if (path) expect((await request.get(path, { headers })).status()).toBe(404);
   }
   await request.delete("/v1/workspace", { headers });
+  await page.getByRole("button", { name: "Voltar aos ajustes" }).click();
   await page.getByRole("button", { name: "Descartar arquivo" }).click();
   await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Encerrar sessão" }).click();
+  await page.goto("/mesa?tela=resultados");
+  await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeEnabled();
+  await expect(page).not.toHaveURL(/tela=resultados/);
+  await expect(results).toHaveCount(0);
 });
 
 test("explains the boundary review for an opaque image and recovers with its background kept", async ({ page }) => {
@@ -490,7 +634,7 @@ image = Image.new("RGB", (160, 120), "white")
 ImageDraw.Draw(image).rectangle((42, 31, 114, 88), fill="#435698")
 image.save(sys.stdout.buffer, format="PNG")
 `], { cwd: root });
-  await page.goto("/");
+  await page.goto("/mesa");
   await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeEnabled();
   await page.getByLabel("Escolher arquivo", { exact: true }).setInputFiles({
     name: "logo-com-fundo.png", mimeType: "image/png", buffer: image,
@@ -520,7 +664,7 @@ image.save(sys.stdout.buffer, format="PNG")
 });
 
 test("denies a mislabeled active document and permits a subsequent valid upload", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/mesa");
   await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeEnabled();
   const rejected = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/documents");
   await page.getByLabel("Escolher arquivo", { exact: true }).setInputFiles({
@@ -618,6 +762,8 @@ test("keeps keyboard focus and panel order on mobile and rejects invalid pending
   const source = await openFixture(page);
   await expect(page.getByRole("heading", { name: "quatro-logos.pdf" })).toBeFocused();
   await page.getByRole("button", { name: "Selecionar região 4 na prévia" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("combobox", { name: "Fundo geral" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Região 1", exact: true })).toBeFocused();
 

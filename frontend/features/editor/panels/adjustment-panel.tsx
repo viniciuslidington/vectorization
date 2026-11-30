@@ -5,6 +5,7 @@ import OutlinedInput from "@mui/material/OutlinedInput";
 import { CornersInIcon, ScissorsIcon } from "@phosphor-icons/react/ssr";
 import { useId } from "react";
 import type { Background, Region } from "../../../lib/api";
+import { backgroundOptions } from "./labels";
 
 const backgroundHelp: Record<Background, string> = {
   preserve: "Mantém o fundo que faz parte da região, como o branco de um JPEG.",
@@ -46,7 +47,7 @@ export function AdjustmentPanel({ region, busy, values, pendingBounds, editBound
         <label className="background-select caption-4">Fundo da região
           <Select native value={region.background} disabled={busy} inputProps={{ "aria-describedby": backgroundHelpId }}
             onChange={(event) => background(event.target.value as Background)}>
-            <option value="preserve">Manter fundo</option><option value="transparent">Solicitar transparência</option><option value="needs_review">Revisar fundo</option>
+            {backgroundOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </label>
         <p id={backgroundHelpId} className="caption-5">{backgroundHelp[region.background]}</p>

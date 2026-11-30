@@ -10,6 +10,14 @@ from xml.etree import ElementTree as ET
 _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 
 
+def _logo_size(
+    root: ET.Element, available_width: int, available_height: int
+) -> tuple[float, float]:
+    _, _, width, height = map(float, root.attrib["viewBox"].replace(",", " ").split())
+    scale = min(available_width / width, available_height / height)
+    return width * scale, height * scale
+
+
 def main() -> None:
     input_limit, output_limit, rss, max_nodes, max_segments = map(int, sys.argv[1:])
     if sys.platform.startswith("linux"):
@@ -28,15 +36,21 @@ def main() -> None:
     )
     from .contracts import OUTLINE_BUDGET_EXIT, STANDARD_PRINT_PIXELS, PrintRequest
 
-    options, pixels = json.loads(sys.stdin.buffer.readline(1024))
-    svg = sys.stdin.buffer.read(input_limit + 1)
+    options, pixels, lengths = json.loads(sys.stdin.buffer.readline(1024))
+    if not lengths or any(not 0 < length <= input_limit for length in lengths):
+        raise ValueError("SVG exceeds the print input limit")
+    svgs = tuple(sys.stdin.buffer.read(length) for length in lengths)
+    if not all(len(svg) == length for svg, length in zip(svgs, lengths, strict=True)):
+        raise ValueError("Incomplete print input")
+    if len(svgs) != 1 and (not isinstance(options, dict) or options["format"] != "pdf"):
+        raise ValueError("Multiple SVGs require PDF output")
     if options in ("white", "black"):
         from ._outline import outline_svg
 
         try:
             sys.stdout.buffer.write(
                 outline_svg(
-                    svg,
+                    svgs[0],
                     options,
                     input_limit,
                     max_nodes=max_nodes,
@@ -48,25 +62,28 @@ def main() -> None:
         return
 
     layout = PrintRequest.model_validate(options)
-    if len(svg) > input_limit:
-        raise ValueError("SVG exceeds the print input limit")
-    root, _ = inspect_svg(svg)
-    _, _, logo_width, logo_height = map(
-        float, root.attrib["viewBox"].replace(",", " ").split()
+    available = (
+        layout.width_mm - 2 * layout.margin_mm,
+        layout.height_mm - 2 * layout.margin_mm,
     )
-    scale = min(
-        (layout.width_mm - 2 * layout.margin_mm) / logo_width,
-        (layout.height_mm - 2 * layout.margin_mm) / logo_height,
-    )
-    width, height = logo_width * scale, logo_height * scale
 
     if layout.format == "pdf":
         import typst
 
+        pages = []
+        inputs = {}
+        for index, svg in enumerate(svgs):
+            root, _ = inspect_svg(svg)
+            width, height = _logo_size(root, *available)
+            key = f"logo{index}"
+            inputs[key] = svg.decode("utf-8")
+            pages.append(
+                f'#place(center + horizon, image(bytes(sys.inputs.{key}), format: "svg", '
+                f'width: {width:.12f}mm, height: {height:.12f}mm, fit: "contain"))'
+            )
         source = (
             f"#set page(width: {layout.width_mm}mm, height: {layout.height_mm}mm, margin: 0pt)\n"
-            '#place(center + horizon, image(bytes(sys.inputs.logo), format: "svg", '
-            f'width: {width:.12f}mm, height: {height:.12f}mm, fit: "contain"))'
+            + "\n#pagebreak()\n".join(pages)
         )
         # Keep Typst's package paths inside the sandbox's trusted, read-only runtime.
         runtime = Path(__file__).resolve().parent
@@ -75,7 +92,7 @@ def main() -> None:
             root=runtime,
             package_path=runtime,
             package_cache_path=runtime,
-            sys_inputs={"logo": svg.decode("utf-8")},
+            sys_inputs=inputs,
             ignore_system_fonts=True,
         )
         pdf = compiler.compile(pdf_tags=False)
@@ -84,6 +101,8 @@ def main() -> None:
         sys.stdout.buffer.write(pdf)
         return
 
+    root, _ = inspect_svg(svgs[0])
+    width, height = _logo_size(root, *available)
     page = ET.Element(
         f"{{{_SVG_NAMESPACE}}}svg",
         {

@@ -5,6 +5,7 @@ import { DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
 import type { RefObject } from "react";
 import { outlinedAsset } from "../../../lib/api";
 import type { Job, OutlineStyle, Result, Selection } from "../../../lib/api";
+import { BatchPdfExport } from "../export/batch-pdf-export";
 import { issueText, resultIssue, statusText } from "./labels";
 
 export function ResultsPanel({ headingRef, job, selection, selectionChanged, mark, compare, exportSized, download, downloadSvg, outlines, setOutline, outlineLoading, outlineError, clear, busy }: {
@@ -26,12 +27,13 @@ export function ResultsPanel({ headingRef, job, selection, selectionChanged, mar
     regionsById.set(region.id, { page: region.page_index + 1, number });
   }
   const bundleUrl = job.bundle_url;
+  const pdfUrl = job.pdf_url;
 
   return <Paper component="section" className="panel results-panel" aria-label="Processamento">
     <div className="panel-head">
       <div><h2 ref={headingRef} tabIndex={-1} className="title-3">Processamento</h2><p className="caption-2" role="status">{statusText(job.status)} · {job.finished} de {job.total} regiões</p></div>
       <div className="button-group">
-        {bundleUrl && <Button type="button" variant="contained" disabled={busy} onClick={() => download(bundleUrl, "logos.zip")}><DownloadSimpleIcon aria-hidden="true" size={16} /> Baixar ZIP</Button>}
+        {bundleUrl && <Button type="button" variant="outlined" disabled={busy} onClick={() => download(bundleUrl, "logos.zip")}><DownloadSimpleIcon aria-hidden="true" size={16} /> Baixar ZIP</Button>}
         <Button type="button" variant="outlined" disabled={busy} onClick={clear}>
           Remover resultado
         </Button>
@@ -40,6 +42,7 @@ export function ResultsPanel({ headingRef, job, selection, selectionChanged, mar
     <div className="results-content">
       {job.issue && <p className="caption-2" role="alert">{issueText(job.issue)}</p>}
       {selectionChanged && <p className="caption-2">Os downloads usam os ajustes da última vetorização. Para aplicar suas alterações, remova o resultado e processe a seleção novamente.</p>}
+      {pdfUrl && <BatchPdfExport key={pdfUrl} url={pdfUrl} busy={busy} download={download} />}
       {job.regions.length > 0 && <ul>
         {job.regions.map((item, index) => {
           const issue = resultIssue(item);

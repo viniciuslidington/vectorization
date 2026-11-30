@@ -1,5 +1,5 @@
-import { Workbench } from "../features/editor/workbench";
+import { LandingPage } from "../features/landing/landing-page";
 
 export default function Home() {
-  return <Workbench />;
+  return <LandingPage />;
 }

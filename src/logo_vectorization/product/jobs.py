@@ -80,6 +80,7 @@ class _Job:
                 for result in self.regions
             ),
             bundle_url=f"{base}/bundle" if deliverable else None,
+            pdf_url=f"{base}/pdf" if deliverable and self.assets else None,
         )
 
 
@@ -245,6 +246,17 @@ class Jobs:
             for filename, payload in assets.items():
                 archive.writestr(filename, payload)
         return output.getvalue()
+
+    def pdf_assets(self, key: str, identifier: UUID) -> tuple[bytes, ...]:
+        with self._lock:
+            job = self._owned(key, identifier)
+            if job.status not in _DELIVERABLE or not job.assets:
+                raise _missing()
+            return tuple(
+                job.assets[result.region_id]
+                for result in job.regions
+                if result.region_id in job.assets
+            )
 
     def _running(self, identifier: UUID) -> _Job | None:
         job = self._jobs.get(identifier)

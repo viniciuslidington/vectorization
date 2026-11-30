@@ -22,6 +22,9 @@ export function useRegionSelection(document: DocumentView | null, token: string 
   const visible = regions.filter((region) => region.page_index === pageIndex);
   const selected = visible.find((region) => region.id === active);
   const enabledCount = regions.filter((region) => region.enabled).length;
+  const firstBackground = regions[0]?.background;
+  const sharedBackground = regions.every((region) => region.background === firstBackground)
+    ? firstBackground : undefined;
   const pendingDrafts = Object.keys(drafts).length > 0;
 
   function loadSelection(nextDocument: DocumentView | null) {
@@ -159,7 +162,7 @@ export function useRegionSelection(document: DocumentView | null, token: string 
   }
 
   return {
-    page, visible, selected, active, marked, enabledCount, pendingChanges: dirty || pendingDrafts,
+    page, visible, selected, active, marked, enabledCount, sharedBackground, pendingChanges: dirty || pendingDrafts,
     savedRevision: saved?.revision,
     tooManyRegions: enabledCount > MAX_JOB_REGIONS,
     mergeBlocked: Array.from(marked).some((id) => Boolean(drafts[id])),
@@ -169,5 +172,6 @@ export function useRegionSelection(document: DocumentView | null, token: string 
     applyCrop,
     enable: (id: string, enabled: boolean) => changeRegion(id, { enabled }),
     changeBackground: (background: Background) => selected && changeRegion(selected.id, { background }),
+    changeAllBackgrounds: (background: Background) => change(regions.map((region) => ({ ...region, background }))),
   };
 }

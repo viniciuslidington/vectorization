@@ -4,14 +4,8 @@ import OutlinedInput from "@mui/material/OutlinedInput";
 import { useId, useState } from "react";
 import type { RefObject } from "react";
 import type { PrintLayout } from "../../../lib/api";
-
-function millimeters(value: string) {
-  const scaled = Number(value) * 10;
-  const rounded = Math.round(scaled);
-  return Math.abs(scaled - rounded) <= 1e-8 ? rounded : NaN;
-}
-
-const centimeters = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+import { PrintPageSizeFields } from "./print-page-size-fields";
+import { centimeters, defaultPaper, isPrintDimension, millimeters, pageDimensions, readPrintSize, savePrintSize, sizeLabel } from "./print-size";
 const resolutions = [150, 300, 600] as const;
 
 export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocked, download }: {
@@ -23,20 +17,23 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
   download: (layout: PrintLayout, reportError: (message: string) => void) => Promise<void>;
 }) {
   const hint = useId();
-  const [paper, setPaper] = useState("a2");
-  const [width, setWidth] = useState("40");
-  const [height, setHeight] = useState("60");
+  const [savedSize, setSavedSize] = useState(readPrintSize);
+  const [size, setSize] = useState({
+    paper: savedSize?.paper ?? defaultPaper,
+    width: savedSize?.paper === "custom" ? String(savedSize.widthMm / 10) : "40",
+    height: savedSize?.paper === "custom" ? String(savedSize.heightMm / 10) : "60",
+  });
+  const [saveError, setSaveError] = useState("");
   const [margin, setMargin] = useState("0");
   const [dpi, setDpi] = useState<PrintLayout["dpi"]>(300);
   const [pending, setPending] = useState<PrintLayout["format"] | null>(null);
   const [error, setError] = useState("");
-  const custom = paper === "custom";
-  const landscape = paper === "a2-landscape";
-  const widthMm = custom ? millimeters(width) : landscape ? 594 : 420;
-  const heightMm = custom ? millimeters(height) : landscape ? 420 : 594;
+  const { paper } = size;
+  const { widthMm, heightMm } = pageDimensions(size);
   const marginMm = millimeters(margin);
-  const widthValid = widthMm >= 10 && widthMm <= 2000;
-  const heightValid = heightMm >= 10 && heightMm <= 2000;
+  const widthValid = isPrintDimension(widthMm);
+  const heightValid = isPrintDimension(heightMm);
+  const sizeSaved = savedSize?.paper === paper && savedSize.widthMm === widthMm && savedSize.heightMm === heightMm;
   const marginValid = marginMm >= 0 && marginMm * 2 < Math.min(widthMm, heightMm);
   const valid = widthValid && heightValid && marginValid;
   const canDownload = valid && !busy && !outlineBlocked;
@@ -46,6 +43,17 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
   const maxPixels = dpi === 600 ? 144_000_000 : 40_000_000;
   const canRenderPng = Math.max(pngWidth, pngHeight) <= maxSide && pngWidth * pngHeight <= maxPixels;
   const pageRatio = widthMm / heightMm;
+
+  function savePreferredSize() {
+    const preference = { paper, widthMm, heightMm };
+    try {
+      savePrintSize(preference);
+      setSavedSize(preference);
+      setSaveError("");
+    } catch {
+      setSaveError("Não foi possível salvar o tamanho neste navegador.");
+    }
+  }
 
   async function exportFile(format: PrintLayout["format"]) {
     setError("");
@@ -59,34 +67,24 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
 
   return <section className="print-export" aria-label="Exportação para impressão">
     <h3 ref={headingRef} tabIndex={-1} className="title-4">Tamanho para impressão</h3>
-    <p className="caption-2">Escolha A2 ou use Personalizado para informar largura e altura em cm. O logo é centralizado e mantém a proporção.</p>
+    <p className="caption-2">Escolha um formato de papel ou informe as medidas em centímetros. O logo mantém a proporção.</p>
     {frameClipped && <p className="caption-2">Recorte pela moldura aplicado. Os cantos externos ficam transparentes.</p>}
     <div className="print-fields">
-      <label className="caption-4">Tamanho da página
-        <Select native value={paper} disabled={busy} onChange={(event) => setPaper(event.target.value)}>
-          <option value="a2">A2 retrato · 42 × 59,4 cm</option>
-          <option value="a2-landscape">A2 paisagem · 59,4 × 42 cm</option>
-          <option value="custom">Personalizado</option>
-        </Select>
-      </label>
-      {custom && <>
-        <label className="caption-4 print-number">Largura em cm
-          <OutlinedInput type="number" value={width} disabled={busy} error={!widthValid}
-            inputProps={{ min: 1, max: 200, step: 0.1, "aria-describedby": hint }}
-            onChange={(event) => setWidth(event.target.value)} />
-        </label>
-        <label className="caption-4 print-number">Altura em cm
-          <OutlinedInput type="number" value={height} disabled={busy} error={!heightValid}
-            inputProps={{ min: 1, max: 200, step: 0.1, "aria-describedby": hint }}
-            onChange={(event) => setHeight(event.target.value)} />
-        </label>
-      </>}
+      <PrintPageSizeFields size={size} label="Tamanho da página" busy={busy} hint={hint} change={setSize} />
       <label className="caption-4 print-number">Margem em cm
         <OutlinedInput type="number" value={margin} disabled={busy} error={widthValid && heightValid && !marginValid}
           inputProps={{ min: 0, step: 0.1, "aria-describedby": hint }}
           onChange={(event) => setMargin(event.target.value)} />
       </label>
     </div>
+    <div className="button-group">
+      <Button type="button" variant="outlined" disabled={busy || !widthValid || !heightValid || sizeSaved}
+        onClick={savePreferredSize}>Salvar como padrão</Button>
+      <span className="caption-2" aria-live="polite">
+        {savedSize && `Padrão salvo neste navegador · ${sizeLabel(savedSize.widthMm, savedSize.heightMm)}`}
+      </span>
+    </div>
+    {saveError && <p className="caption-2 print-error" role="alert">{saveError}</p>}
     {valid && <figure className="print-preview" aria-label="Prévia da página para impressão">
       <div className="print-sheet" style={{ aspectRatio: pageRatio, width: Math.min(160, 104 * pageRatio) }}>
         <div className="print-sheet-content" data-margin={marginMm > 0} style={{
@@ -96,7 +94,7 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
         </div>
       </div>
       <figcaption className="caption-2">
-        <strong>{centimeters.format(widthMm / 10)} × {centimeters.format(heightMm / 10)} cm</strong>
+        <strong>{sizeLabel(widthMm, heightMm)}</strong>
         <span>{marginMm ? `Margem de ${centimeters.format(marginMm / 10)} cm em cada lado` : "Sem margem"}</span>
       </figcaption>
     </figure>}

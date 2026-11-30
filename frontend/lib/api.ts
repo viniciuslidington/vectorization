@@ -51,6 +51,7 @@ export type Job = {
   finished: number;
   regions: Result[];
   bundle_url: string | null;
+  pdf_url: string | null;
   issue: Issue | null;
 };
 export type PrintLayout = {
@@ -81,8 +82,10 @@ export class ApiError extends Error {
 export function requestErrorMessage(cause: unknown) {
   return cause instanceof ApiError
     ? cause.message
-    : "Não foi possível comunicar com o serviço local.";
+    : "Não foi possível comunicar com o servidor.";
 }
+
+export const loginRequiredEvent = "vectorization:login-required";
 
 export async function request(path: string, token?: string, options: RequestInit = {}): Promise<Response> {
   const endpoint = new URL(path, window.location.origin);
@@ -95,15 +98,19 @@ export async function request(path: string, token?: string, options: RequestInit
   if (response.ok) return response;
   const payload = await response.json().catch(() => null);
   const code = payload?.error?.code ?? "REQUEST_FAILED";
+  if (response.status === 401 && code === "LOGIN_REQUIRED") {
+    window.dispatchEvent(new Event(loginRequiredEvent));
+  }
   const messages: Record<string, string> = {
-    UNAUTHORIZED: "A sessão expirou. Encerre a sessão local e envie o arquivo novamente.",
+    INVALID_ACCESS_KEY: "Chave de acesso inválida. Confira a chave e tente novamente.",
+    UNAUTHORIZED: "A sessão da área de trabalho expirou. Envie o arquivo novamente.",
     REVISION_CONFLICT: "A seleção mudou. Reabra o documento antes de enviar outros ajustes.",
-    LIMIT_EXCEEDED: "O arquivo ou a operação excedeu o limite local.",
+    LIMIT_EXCEEDED: "O arquivo ou a operação excedeu o limite do servidor.",
     UNSUPPORTED_FEATURE: "O arquivo contém um formato ou recurso incompatível.",
     INVALID_INPUT: "O arquivo enviado é inválido.",
     INVALID_REQUEST: "Confira os valores informados e tente novamente.",
     INVALID_SELECTION: "A seleção não corresponde às regiões detectadas.",
-    CAPACITY: "A capacidade local está ocupada. Aguarde ou remova um resultado anterior.",
+    CAPACITY: "O servidor está ocupado. Aguarde ou remova um resultado anterior.",
     OUTLINE_FAILED: "Não foi possível preparar o contorno. Tente novamente ou selecione Sem contorno.",
     PRINT_FAILED: "Não foi possível gerar o arquivo para impressão.",
   };

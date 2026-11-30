@@ -1,0 +1,13 @@
+.editor-access {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 1rem;
+}
+
+.editor-access-panel {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 24rem);
+  padding: 1.5rem;
+}

@@ -2,8 +2,9 @@
 
 import Button from "@mui/material/Button";
 import Alert from "@mui/material/Alert";
-import { PlayIcon, StackIcon, FileXIcon } from "@phosphor-icons/react/ssr";
+import { ArrowLeftIcon, PlayIcon, StackIcon, FileXIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { ApiError, body, isActive, json, outlinedAsset, outlineSuffix, request, requestErrorMessage } from "../../lib/api";
 import type { DocumentView, Job, OutlineStyle, PrintLayout, Result, Selection } from "../../lib/api";
 import { rasterizePng, saveDownload } from "./export/download";
@@ -29,7 +30,20 @@ function showSection(heading: HTMLHeadingElement | null) {
   heading?.scrollIntoView({ block: "start" });
 }
 
-export function Workbench() {
+function isResultsLocation() {
+  return new URLSearchParams(window.location.search).get("tela") === "resultados";
+}
+
+function setResultsLocation(visible: boolean, replace = false) {
+  if (visible === isResultsLocation()) return;
+  const url = new URL(window.location.href);
+  if (visible) url.searchParams.set("tela", "resultados");
+  else url.searchParams.delete("tela");
+  if (replace) window.history.replaceState(null, "", url);
+  else window.history.pushState(null, "", url);
+}
+
+export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
   const pending = useRef<{ revision: number; key: string } | null>(null);
   const lock = useRef(false);
   const documentHeading = useRef<HTMLHeadingElement>(null);
@@ -46,8 +60,13 @@ export function Workbench() {
   const [original, setOriginal] = useState(true);
   const [job, setJob] = useState<Job | null>(null);
   const [snapshot, setSnapshot] = useState<Selection | null>(null);
+  const [resultsRequested, setResultsRequested] = useState(false);
   const [inspection, setInspection] = useState<{ result: Result; destination: "compare" | "export" } | null>(null);
-  const picked = inspection?.result;
+  const polling = isActive(job?.status);
+  const firstApproved = polling ? undefined : job?.regions.find((region) => region.asset_url);
+  const hasApproved = Boolean(firstApproved);
+  const showResults = hasApproved && resultsRequested;
+  const picked = showResults ? inspection?.result ?? firstApproved : undefined;
   const [outlines, setOutlines] = useState(() => new Map<string, OutlineStyle>());
   const [outlineError, setOutlineError] = useState<{ path: string; message: string } | null>(null);
   const pickedOutline = picked?.asset_url ? outlines.get(picked.asset_url) ?? "none" : "none";
@@ -68,16 +87,12 @@ export function Workbench() {
     && regions.visible.length === 1 && !ambiguousWholeImage;
   const compared = snapshot?.regions.find((region) => region.id === picked?.region_id);
   const comparedPage = document?.pages.find((item) => item.index === compared?.page_index);
-  const preview = useAsset(page?.preview_url, token);
-  const sharedPreview = comparedPage?.preview_url === page?.preview_url;
-  const comparisonPreview = useAsset(sharedPreview ? null : comparedPage?.preview_url, token);
-  const originalCrop = sharedPreview ? preview : comparisonPreview;
+  const previewPath = showResults ? comparedPage?.preview_url : page?.preview_url;
+  const preview = useAsset(previewPath, token);
   const svgPath = picked?.asset_url ? outlinedAsset(picked.asset_url, pickedOutline) : null;
   const svg = useAsset(svgPath, token, pickedOutline !== "none");
-  const polling = isActive(job?.status);
   const { pollError, clearPollError, retryPolling } = useJobPolling(polling ? job?.id : undefined, token, setJob);
   const documentId = document?.id;
-  const hasApproved = !polling && Boolean(job?.regions.some((region) => region.asset_url));
   const showResume = Boolean(job) && !hasApproved && modalMinimized;
 
   let step: WorkflowStep;
@@ -85,16 +100,18 @@ export function Workbench() {
   if (!document) {
     step = "upload";
     stepHint = uploading ? "Detectando logos no seu arquivo." : "Escolha um PDF ou uma imagem com seu logo.";
+  } else if (showResults) {
+    step = "export";
+    stepHint = "Escolha o tamanho e o formato do logo aprovado.";
+  } else if (hasApproved) {
+    step = "edit";
+    stepHint = "Ajuste a seleção ou abra os resultados da última vetorização.";
   } else if (!job) {
     step = "edit";
     stepHint = enabledCount ? "Confira as regiões marcadas. Processar seleção salva os ajustes e inicia a vetorização."
       : "Marque uma região ou desenhe um recorte na prévia para continuar.";
     if (!document.candidate_count) stepHint = "Nenhum logo foi detectado. Escolha outro arquivo.";
     if (tooManyRegions) stepHint = `Reduza a seleção a ${MAX_JOB_REGIONS} regiões para continuar.`;
-  } else if (hasApproved) {
-    step = "export";
-    stepHint = picked ? "Escolha o tamanho e o formato do logo aprovado."
-      : "Use Exportar com tamanho ao lado do logo aprovado.";
   } else {
     step = "process";
     stepHint = polling ? (pollError ? "Use Retomar consulta para atualizar o andamento." : "Acompanhe quantas regiões já foram processadas.")
@@ -105,11 +122,37 @@ export function Workbench() {
   useEffect(() => setReady(true), []);
 
   useEffect(() => {
-    if (documentId) {
+    // Results belong to the current workbench session, which is held in memory.
+    setResultsLocation(false, true);
+    function syncLocation() {
+      setResultsRequested(isResultsLocation());
+    }
+    window.addEventListener("popstate", syncLocation);
+    return () => window.removeEventListener("popstate", syncLocation);
+  }, []);
+
+  useEffect(() => {
+    if (hasApproved) {
+      setResultsLocation(true);
+      setResultsRequested(true);
+    }
+  }, [hasApproved]);
+
+  useEffect(() => {
+    if (!hasApproved && resultsRequested) {
+      setResultsLocation(false, true);
+      setResultsRequested(false);
+    }
+  }, [hasApproved, resultsRequested]);
+
+  useEffect(() => {
+    if (showResults) {
+      showSection(resultsHeading.current);
+    } else if (documentId) {
       restoreUploadFocus.current = false;
       documentHeading.current?.focus();
     }
-  }, [documentId]);
+  }, [documentId, showResults]);
 
   useEffect(() => {
     if (!busy && !documentId && restoreUploadFocus.current) {
@@ -119,11 +162,11 @@ export function Workbench() {
   }, [busy, documentId]);
 
   useEffect(() => {
-    if (inspection) {
+    if (inspection && showResults) {
       showSection(inspection.destination === "export"
         ? printHeading.current ?? comparisonHeading.current : comparisonHeading.current);
     }
-  }, [inspection]);
+  }, [inspection, showResults]);
 
   async function perform(action: () => Promise<void>, options?: {
     failureMessage?: string;
@@ -164,6 +207,8 @@ export function Workbench() {
   }
 
   function clearResult() {
+    setResultsLocation(false, true);
+    setResultsRequested(false);
     setJob(null);
     setSnapshot(null);
     setInspection(null);
@@ -224,7 +269,6 @@ export function Workbench() {
         }
       }
       clearResult();
-      if (!recover) showSection(documentHeading.current);
     }, recover ? { reportError: setModalError } : undefined);
   }
 
@@ -272,30 +316,35 @@ export function Workbench() {
   }
 
   return <>
-    <a className="skip-link" href="#workspace">Ir para a mesa de trabalho</a>
+    <a className="skip-link" href="#workspace">{showResults ? "Ir para os resultados" : "Ir para a mesa de trabalho"}</a>
     <header className="app-header">
-      <div className="brand"><span className="brand-mark"><StackIcon size={24} aria-hidden="true" /></span><h1 className="title-3">Mesa de vetorização</h1></div>
-      {token && <Button variant="text" type="button" disabled={busy} onClick={() => void perform(async () => {
-        try {
-          await request("/v1/workspace", token, { method: "DELETE" });
-        } catch (cause) {
-          if (!(cause instanceof ApiError) || cause.status !== 401) throw cause;
-        }
-        setToken(null);
-        clearDocument();
-      })}>Encerrar sessão</Button>}
+      <div className="brand"><span className="brand-mark"><StackIcon size={24} aria-hidden="true" /></span>
+        <h1 className="title-3">{showResults ? "Resultados da vetorização" : "Mesa de vetorização"}</h1>
+      </div>
+      <div className="button-group">
+        {token && <Button variant="text" type="button" disabled={busy} onClick={() => void perform(async () => {
+          try {
+            await request("/v1/workspace", token, { method: "DELETE" });
+          } catch (cause) {
+            if (!(cause instanceof ApiError) || cause.status !== 401) throw cause;
+          }
+          setToken(null);
+          clearDocument();
+        })}>{accountAction ? "Limpar área de trabalho" : "Encerrar sessão"}</Button>}
+        {accountAction}
+      </div>
     </header>
-    <main id="workspace" tabIndex={-1}>
+    <main id="workspace" tabIndex={-1} aria-label={showResults ? "Resultados da vetorização" : undefined}>
       <ProcessingDialog job={job} open={Boolean(job) && !hasApproved && !modalMinimized} busy={busy} error={modalError}
         rasterInput={document?.source_format !== "pdf"} pollError={polling ? pollError : ""}
         retry={() => { setModalError(""); retryPolling(); }} cancel={cancelProcessing} back={() => removeResult(true)}
         minimize={() => setModalMinimized(true)} afterClose={() => {
           if (showResume) resumeDialog.current?.focus();
-          else if (!picked) showSection(hasApproved ? resultsHeading.current : documentHeading.current);
+          else if (!showResults) showSection(documentHeading.current);
         }} />
       <WorkflowProgress step={step} hint={stepHint} />
       {error && <Alert className="workspace-error" severity="error" variant="outlined">{error}</Alert>}
-      {!document ? <UploadPanel inputRef={fileInput} onChoose={upload} disabled={!ready || busy} busy={uploading} /> : <>
+      {!document ? <UploadPanel inputRef={fileInput} onChoose={upload} disabled={!ready || busy} busy={uploading} /> : !showResults ? <>
         <div className="document-bar">
           <div className="document-meta"><h2 className="heading-5" ref={documentHeading} tabIndex={-1} title={filename}>{filename}</h2>
             <p className="caption-2">{document.candidate_count} candidatas detectadas · {enabledCount} selecionadas{pendingChanges ? " · Ajustes por salvar" : ""}</p>
@@ -303,6 +352,10 @@ export function Workbench() {
           <div className="button-group">
             {showResume && <Button type="button" variant="contained" ref={resumeDialog}
               onClick={() => setModalMinimized(false)}>Ver processamento</Button>}
+            {hasApproved && <Button type="button" variant="contained" disabled={busy} onClick={() => {
+              setResultsLocation(true);
+              setResultsRequested(true);
+            }}>Ver resultados</Button>}
             <Button type="button" variant="text" disabled={busy} onClick={() => void perform(async () => {
               await request(`/v1/documents/${document.id}`, token ?? undefined, { method: "DELETE" });
               clearDocument();
@@ -316,13 +369,21 @@ export function Workbench() {
             select={regions.setActive} original={original} setOriginal={setOriginal} busy={busy || polling} applyCrop={regions.applyCrop} />
           <RegionsPanel pages={document.pages} page={page} regions={regions.visible} active={regions.active} checked={regions.marked} busy={busy || polling}
             mergeBlocked={regions.mergeBlocked} choosePage={regions.choosePage} select={regions.setActive}
-            enable={regions.enable} toggleMerge={regions.toggleMerge} merge={regions.merge} />
+            enable={regions.enable} toggleMerge={regions.toggleMerge} merge={regions.merge}
+            sharedBackground={regions.sharedBackground} changeAllBackgrounds={regions.changeAllBackgrounds} />
           <AdjustmentPanel region={regions.selected} busy={busy || polling} adjust={regions.adjust} split={regions.split}
             values={regions.values} pendingBounds={regions.pendingBounds} editBound={regions.editBound}
             background={regions.changeBackground} useWholeImage={canUseWholeImage
               ? () => regions.applyCrop([0, 0, 1, 1]) : undefined} />
         </div>}
-        {job && snapshot && hasApproved &&
+      </> : <>
+        <Button type="button" variant="outlined" disabled={busy} onClick={() => {
+          setResultsLocation(false);
+          setResultsRequested(false);
+        }}>
+          <ArrowLeftIcon size={16} aria-hidden="true" /> Voltar aos ajustes
+        </Button>
+        {job && snapshot &&
           <ResultsPanel headingRef={resultsHeading} job={job} selection={snapshot} mark={picked?.region_id} busy={busy}
             selectionChanged={pendingChanges || regions.savedRevision !== snapshot.revision}
             compare={(result) => setInspection({ result, destination: "compare" })}
@@ -335,8 +396,8 @@ export function Workbench() {
             outlineError={outlineError} outlineLoading={pickedOutline !== "none" && !svg.url && !svg.error ? svgPath : null}
             clear={() => removeResult()} />}
         {compared && comparedPage && <AssetComparison headingRef={comparisonHeading} printHeadingRef={printHeading}
-          region={compared} page={comparedPage} source={originalCrop.url}
-          sourceError={originalCrop.error} svg={svg.url} error={svg.error} surface={surface} setSurface={setSurface}
+          region={compared} page={comparedPage} source={preview.url}
+          sourceError={preview.error} svg={svg.url} error={svg.error} surface={surface} setSurface={setSurface}
           outline={pickedOutline} outlineRatio={svg.ratio} retrySvg={svg.retry}
           exportBox={picked?.outcome.asset?.view_box}
           frameClipped={picked?.outcome.asset?.provenance.some(({ key, value }) => key === "export.frame_contour" && value === true) ?? false}

@@ -386,6 +386,29 @@ def test_app02_adjusted_subset_produces_only_selected_approved_assets_and_bundle
         bundle = client.get(job["bundle_url"], headers=auth)
         assert bundle.status_code == 200
         assert client.get(job["bundle_url"], headers=other).status_code == 404
+        pdf = client.get(job["pdf_url"], headers=auth)
+        assert pdf.status_code == 200, pdf.text
+        assert pdf.headers["Content-Type"] == "application/pdf"
+        assert client.get(job["pdf_url"], headers=other).status_code == 404
+        with pymupdf.open(stream=pdf.content, filetype="pdf") as pages:
+            assert len(pages) == 2
+            for page in pages:
+                assert page.rect.width * 25.4 / 72 == pytest.approx(210, abs=0.01)
+                assert page.rect.height * 25.4 / 72 == pytest.approx(297, abs=0.01)
+                assert page.get_drawings() and not page.get_images()
+        for params in ({"width_mm": 10}, {"width_mm": 9, "height_mm": 100}):
+            invalid = client.get(job["pdf_url"], headers=auth, params=params)
+            assert invalid.status_code == 422
+        custom = client.get(
+            job["pdf_url"], headers=auth, params={"width_mm": 25, "height_mm": 10}
+        )
+        assert custom.status_code == 200, custom.text
+        with pymupdf.open(stream=custom.content, filetype="pdf") as pages:
+            assert len(pages) == 2
+            for page in pages:
+                assert page.rect.width * 25.4 / 72 == pytest.approx(25, abs=0.01)
+                assert page.rect.height * 25.4 / 72 == pytest.approx(10, abs=0.01)
+                assert page.get_drawings()
         with ZipFile(BytesIO(bundle.content)) as archive:
             manifest = json.loads(archive.read("manifest.json"))
             assert manifest["selection"] == selection
@@ -402,6 +425,7 @@ def test_app02_adjusted_subset_produces_only_selected_approved_assets_and_bundle
             == 204
         )
         assert client.get(job["bundle_url"], headers=auth).status_code == 404
+        assert client.get(job["pdf_url"], headers=auth).status_code == 404
 
 
 def test_app02_bisected_native_paint_requires_review_and_preserves_other_region():

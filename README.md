@@ -36,7 +36,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open [the dev editor](http://127.0.0.1:3000) (override ports with `DEV_PORT`, `NEXT_PORT`, or `API_PORT`).
+Open [the local landing page](http://127.0.0.1:3000) and choose **Acessar a mesa** (override ports with `DEV_PORT`, `NEXT_PORT`, or `API_PORT`).
 
 To build and serve the static export directly from FastAPI:
 
@@ -46,4 +46,8 @@ npm --prefix frontend run build
 uv run --locked --all-extras logo-vectorize-api --editor frontend/out
 ```
 
-Open [the local editor](http://127.0.0.1:8765). Upload a PDF or image, select the regions to process, and download the approved logos as SVG, PNG, or a vector PDF sized for printing. Choose A2 or enter custom page dimensions in centimeters after processing the logo. The [local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.
+Open [the local editor](http://127.0.0.1:8765/mesa). Upload a PDF or image, select the regions to process, and download the approved logos as SVG, PNG, or a vector PDF sized for printing. Choose A2 or enter custom page dimensions in centimeters after processing the logo. The [local product guide](docs/product-api.md) explains preview, selection editing, and the local test commands.
+
+## Host the private editor
+
+The [hosting guide](docs/hosting.md) covers the Docker image, HTTPS configuration, and the personal access key.

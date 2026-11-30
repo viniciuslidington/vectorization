@@ -1,4 +1,10 @@
-import type { Result } from "../../../lib/api";
+import type { Background, Result } from "../../../lib/api";
+
+export const backgroundOptions = [
+  ["preserve", "Manter fundo"],
+  ["transparent", "Solicitar transparência"],
+  ["needs_review", "Revisar fundo"],
+] satisfies [Background, string][];
 
 const states: Record<string, string> = {
   detected: "Detectada", needs_review: "Em revisão", approved: "Aprovado",

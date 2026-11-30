@@ -132,4 +132,5 @@ class JobView(ProductModel):
     finished: int
     regions: tuple[RegionResult, ...]
     bundle_url: str | None = None
+    pdf_url: str | None = None
     issue: Issue | None = None
