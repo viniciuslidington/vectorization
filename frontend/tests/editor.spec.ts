@@ -151,6 +151,10 @@ test("edits the four-logo detection, processes two regions and downloads their i
 
   const print = compare.getByRole("region", { name: "Exportação para impressão" });
   await expect(print.getByLabel("Tamanho da página")).toHaveValue("a2");
+  await print.getByLabel("Resolução do PNG").selectOption("600");
+  await expect(print.getByText(/9921 × 14031 px/)).toBeVisible();
+  await expect(print.getByRole("button", { name: "Baixar PNG para impressão" })).toBeEnabled();
+  await print.getByLabel("Resolução do PNG").selectOption("300");
   expect(await print.getByLabel("Tamanho da página").evaluate((select) => select.clientHeight)).toBeGreaterThanOrEqual(34);
   const printButton = print.getByRole("button", { name: "Baixar PDF vetorial" });
   const failedPrint = Promise.withResolvers<void>();

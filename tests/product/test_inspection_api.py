@@ -693,6 +693,23 @@ def test_print_requires_an_owned_approved_asset_and_valid_dimensions():
         with Image.open(BytesIO(png.content)) as image:
             assert image.size == (2362, 3543)
             assert all(abs(dpi - 150) < 0.02 for dpi in image.info["dpi"])
+        high_resolution = client.post(
+            endpoint,
+            json={"width_mm": 30, "height_mm": 50, "format": "png", "dpi": 600},
+            headers=owner,
+        )
+        assert high_resolution.status_code == 200, high_resolution.text
+        with Image.open(BytesIO(high_resolution.content)) as image:
+            assert image.size == (709, 1181)
+            assert all(abs(dpi - 600) < 0.02 for dpi in image.info["dpi"])
+            assert image.getpixel((0, 0))[3] == 0
+        oversized_high_resolution = client.post(
+            endpoint,
+            json={"width_mm": 650, "height_mm": 600, "format": "png", "dpi": 600},
+            headers=owner,
+        )
+        assert oversized_high_resolution.status_code == 422
+        assert oversized_high_resolution.json()["error"]["code"] == "LIMIT_EXCEEDED"
         assert client.delete(f"/v1/jobs/{job['id']}", headers=owner).status_code == 204
         assert client.post(endpoint, json=layout, headers=owner).status_code == 404
 

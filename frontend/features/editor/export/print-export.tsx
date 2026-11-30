@@ -12,6 +12,7 @@ function millimeters(value: string) {
 }
 
 const centimeters = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const resolutions = [150, 300, 600] as const;
 
 export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocked, download }: {
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -26,7 +27,7 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
   const [width, setWidth] = useState("40");
   const [height, setHeight] = useState("60");
   const [margin, setMargin] = useState("0");
-  const [dpi, setDpi] = useState<150 | 300>(300);
+  const [dpi, setDpi] = useState<PrintLayout["dpi"]>(300);
   const [pending, setPending] = useState<PrintLayout["format"] | null>(null);
   const [error, setError] = useState("");
   const custom = paper === "custom";
@@ -41,7 +42,9 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
   const canDownload = valid && !busy && !outlineBlocked;
   const pngWidth = Math.round(widthMm * dpi / 25.4);
   const pngHeight = Math.round(heightMm * dpi / 25.4);
-  const canRenderPng = Math.max(pngWidth, pngHeight) <= 8192 && pngWidth * pngHeight <= 40_000_000;
+  const maxSide = dpi === 600 ? 16_384 : 8192;
+  const maxPixels = dpi === 600 ? 144_000_000 : 40_000_000;
+  const canRenderPng = Math.max(pngWidth, pngHeight) <= maxSide && pngWidth * pngHeight <= maxPixels;
   const pageRatio = widthMm / heightMm;
 
   async function exportFile(format: PrintLayout["format"]) {
@@ -99,8 +102,12 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
     </figure>}
     <div className="print-fields">
       <label className="caption-4">Resolução do PNG
-        <Select native value={String(dpi)} disabled={busy} onChange={(event) => setDpi(event.target.value === "150" ? 150 : 300)}>
-          <option value="300">300 DPI · mais detalhe</option>
+        <Select native value={String(dpi)} disabled={busy} onChange={(event) => {
+          const selected = resolutions.find((value) => String(value) === event.target.value);
+          if (selected !== undefined) setDpi(selected);
+        }}>
+          <option value="600">600 DPI · máxima resolução</option>
+          <option value="300">300 DPI · impressão padrão</option>
           <option value="150">150 DPI · arquivo menor</option>
         </Select>
       </label>
@@ -108,8 +115,8 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocke
     <p id={hint} className="caption-2" aria-live="polite">
       {!widthValid || !heightValid ? "Use medidas de 1 a 200 cm, com até uma casa decimal."
         : !marginValid ? "Use uma margem em centímetros que deixe espaço para o logo."
-        : !canRenderPng ? "O PNG excede o limite. Escolha 150 DPI, reduza a página ou baixe em SVG ou PDF."
-        : `PNG de ${pngWidth} × ${pngHeight} px.`}
+        : !canRenderPng ? "O PNG excede o limite. Reduza o DPI ou a página, ou baixe em SVG ou PDF."
+        : `PNG de ${pngWidth} × ${pngHeight} px.${dpi === 600 ? " A exportação pode demorar mais." : ""}`}
     </p>
     <div className="button-group">
       <Button type="button" variant="contained" disabled={!canDownload} onClick={() => void exportFile("pdf")}>Baixar PDF vetorial</Button>

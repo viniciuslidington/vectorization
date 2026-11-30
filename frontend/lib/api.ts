@@ -58,7 +58,7 @@ export type PrintLayout = {
   height_mm: number;
   margin_mm: number;
   format: "pdf" | "png" | "svg";
-  dpi: 150 | 300;
+  dpi: 150 | 300 | 600;
   outline?: OutlineStyle;
 };
 

@@ -26,7 +26,7 @@ def main() -> None:
         inspect_svg,
         render_svg,
     )
-    from .contracts import OUTLINE_BUDGET_EXIT, PrintRequest
+    from .contracts import OUTLINE_BUDGET_EXIT, STANDARD_PRINT_PIXELS, PrintRequest
 
     options, pixels = json.loads(sys.stdin.buffer.readline(1024))
     svg = sys.stdin.buffer.read(input_limit + 1)
@@ -104,6 +104,12 @@ def main() -> None:
         page.set("width", f"{layout.width_mm}mm")
         page.set("height", f"{layout.height_mm}mm")
         sys.stdout.buffer.write(ET.tostring(page, encoding="utf-8"))
+        return
+
+    if pixels[0] * pixels[1] > STANDARD_PRINT_PIXELS:
+        from ._strip_png import write_striped_png
+
+        write_striped_png(sys.stdout.buffer, page, (pixels[0], pixels[1]), layout.dpi)
         return
 
     png = BytesIO()

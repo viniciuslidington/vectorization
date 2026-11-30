@@ -20,6 +20,7 @@ type PageIndex = Annotated[int, Field(ge=0)]
 type OriginID = Annotated[str, Field(min_length=1, max_length=128)]
 type OutlineStyle = Literal["none", "white", "black"]
 
+STANDARD_PRINT_PIXELS = 40_000_000
 OUTLINE_SUFFIX: dict[OutlineStyle, str] = {
     "none": "",
     "white": "-contorno-branco",
@@ -43,7 +44,7 @@ class PrintRequest(ProductModel):
     height_mm: Annotated[int, Field(ge=10, le=2000)]
     margin_mm: Annotated[int, Field(ge=0, lt=1000)] = 0
     format: Literal["pdf", "png", "svg"]
-    dpi: Literal[150, 300] = 300
+    dpi: Literal[150, 300, 600] = 300
     outline: OutlineStyle = "none"
 
 

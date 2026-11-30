@@ -12,6 +12,7 @@ from .._local_worker import worker_command
 from ..core import Config
 from .contracts import (
     OUTLINE_BUDGET_EXIT,
+    STANDARD_PRINT_PIXELS,
     OutlineStyle,
     PrintRequest,
 )
@@ -113,14 +114,22 @@ def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
             round(layout.width_mm * layout.dpi / 25.4),
             round(layout.height_mm * layout.dpi / 25.4),
         )
-        if max(pixels) > 8192 or pixels[0] * pixels[1] > 40_000_000:
+        side, area = (
+            (16_384, 144_000_000)
+            if layout.dpi == 600
+            else (8192, STANDARD_PRINT_PIXELS)
+        )
+        if max(pixels) > side or pixels[0] * pixels[1] > area:
             raise ApiError(
                 422, "LIMIT_EXCEEDED", "PNG dimensions exceed the print limit."
             )
 
     with _render_slot():
         started = monotonic()
-        deadline = started + min(30, config.limits.max_instance_seconds)
+        seconds = (
+            120 if pixels and pixels[0] * pixels[1] > STANDARD_PRINT_PIXELS else 30
+        )
+        deadline = started + min(seconds, config.limits.max_instance_seconds)
         if layout.outline != "none":
             svg = _render(svg, layout.outline, config, min(deadline, started + 30))
         return _render(svg, layout, config, deadline, pixels)
