@@ -10,12 +10,26 @@ export function saveDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function rasterizePng(svg: Blob, { width, height }: ImageSize): Promise<Blob> {
-  // Set the SVG viewport before decoding so the browser renders at the requested resolution.
+async function readSvg(svg: Blob) {
   const root = new DOMParser().parseFromString(await svg.text(), "image/svg+xml").documentElement;
   if (root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg") {
     throw new Error("Invalid SVG");
   }
+  return root;
+}
+
+export async function svgAspectRatio(svg: Blob) {
+  const root = await readSvg(svg);
+  const box = root.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
+  if (!box || box.length !== 4 || box.some((value) => !Number.isFinite(value)) || box[2] <= 0 || box[3] <= 0) {
+    throw new Error("Invalid SVG viewBox");
+  }
+  return box[2] / box[3];
+}
+
+export async function rasterizePng(svg: Blob, { width, height }: ImageSize): Promise<Blob> {
+  // Set the SVG viewport before decoding so the browser renders at the requested resolution.
+  const root = await readSvg(svg);
   root.setAttribute("width", String(width));
   root.setAttribute("height", String(height));
   root.setAttribute("preserveAspectRatio", "xMidYMid meet");

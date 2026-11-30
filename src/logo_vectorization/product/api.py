@@ -23,6 +23,7 @@ from ..core import Config, ErrorCode, StageError, resolve_config
 from ..ingestion import MemoryArtifactStore
 from ..pipeline import baseline_pipeline
 from .contracts import (
+    OUTLINE_SUFFIX,
     DocumentView,
     ErrorEnvelope,
     JobStart,
@@ -33,7 +34,7 @@ from .contracts import (
     WorkspaceAccess,
 )
 from .jobs import Jobs
-from .printing import render_print
+from .printing import render_outline, render_print
 from .state import ApiError, Inspected, Registry
 
 _STORE_BUDGET = 48 * 1024**2
@@ -355,15 +356,51 @@ def create_app(
         jobs.delete(key, identifier)
         return Response(status_code=204)
 
-    @app.get("/v1/jobs/{identifier}/assets/{region_id}")
-    def asset(
-        key: Annotated[str, Depends(workspace_key)], identifier: UUID, region_id: UUID
+    @app.get(
+        "/v1/jobs/{identifier}/assets/{region_id}",
+        openapi_extra={
+            "parameters": [
+                {
+                    "name": "outline",
+                    "in": "query",
+                    "required": False,
+                    "schema": {
+                        "type": "string",
+                        "enum": list(OUTLINE_SUFFIX),
+                        "default": "none",
+                    },
+                },
+            ],
+        },
+        responses={
+            200: {"content": {"image/svg+xml": {}}},
+            409: {"model": ErrorEnvelope},
+            503: {"model": ErrorEnvelope},
+        },
+        response_class=Response,
+    )
+    async def asset(
+        key: Annotated[str, Depends(workspace_key)],
+        identifier: UUID,
+        region_id: UUID,
+        request: Request,
     ) -> Response:
+        svg = jobs.asset(key, identifier, region_id)
+        options = request.query_params.getlist("outline")
+        if len(options) > 1:
+            raise ApiError(422, "INVALID_REQUEST", "Specify one outline style.")
+        option = options[0] if options else "none"
+        outline = next((style for style in OUTLINE_SUFFIX if style == option), None)
+        if outline is None:
+            raise ApiError(422, "INVALID_REQUEST", "Invalid outline style.")
+        if outline != "none":
+            svg = await run_in_threadpool(render_outline, svg, outline, effective)
+            jobs.asset(key, identifier, region_id)
         return Response(
-            jobs.asset(key, identifier, region_id),
+            svg,
             media_type="image/svg+xml",
             headers={
-                "Content-Disposition": f'attachment; filename="logo-{region_id}.svg"',
+                "Content-Disposition": f'attachment; filename="logo-{region_id}{OUTLINE_SUFFIX[outline]}.svg"',
                 "Content-Security-Policy": "sandbox; default-src 'none'",
             },
         )
@@ -395,7 +432,9 @@ def create_app(
         responses={
             200: {
                 "content": {"application/pdf": {}, "image/png": {}, "image/svg+xml": {}}
-            }
+            },
+            409: {"model": ErrorEnvelope},
+            503: {"model": ErrorEnvelope},
         },
         response_class=Response,
     )
@@ -421,7 +460,7 @@ def create_app(
                 "svg": "image/svg+xml",
             }[layout.format],
             headers={
-                "Content-Disposition": f'attachment; filename="logo-{region_id}-{layout.width_mm}x{layout.height_mm}mm.{layout.format}"',
+                "Content-Disposition": f'attachment; filename="logo-{region_id}-{layout.width_mm}x{layout.height_mm}mm{OUTLINE_SUFFIX[layout.outline]}.{layout.format}"',
                 "Content-Security-Policy": "sandbox; default-src 'none'",
             },
         )

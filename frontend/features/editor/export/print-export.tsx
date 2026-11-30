@@ -13,11 +13,12 @@ function millimeters(value: string) {
 
 const centimeters = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
-export function PrintExport({ headingRef, svg, frameClipped, busy, download }: {
+export function PrintExport({ headingRef, svg, frameClipped, busy, outlineBlocked, download }: {
   headingRef: RefObject<HTMLHeadingElement | null>;
   svg: string | null;
   frameClipped: boolean;
   busy: boolean;
+  outlineBlocked: boolean;
   download: (layout: PrintLayout, reportError: (message: string) => void) => Promise<void>;
 }) {
   const hint = useId();
@@ -37,6 +38,7 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, download }: {
   const heightValid = heightMm >= 10 && heightMm <= 2000;
   const marginValid = marginMm >= 0 && marginMm * 2 < Math.min(widthMm, heightMm);
   const valid = widthValid && heightValid && marginValid;
+  const canDownload = valid && !busy && !outlineBlocked;
   const pngWidth = Math.round(widthMm * dpi / 25.4);
   const pngHeight = Math.round(heightMm * dpi / 25.4);
   const canRenderPng = Math.max(pngWidth, pngHeight) <= 8192 && pngWidth * pngHeight <= 40_000_000;
@@ -110,9 +112,9 @@ export function PrintExport({ headingRef, svg, frameClipped, busy, download }: {
         : `PNG de ${pngWidth} × ${pngHeight} px.`}
     </p>
     <div className="button-group">
-      <Button type="button" variant="contained" disabled={busy || !valid} onClick={() => void exportFile("pdf")}>Baixar PDF vetorial</Button>
-      <Button type="button" variant="outlined" disabled={busy || !valid} onClick={() => void exportFile("svg")}>Baixar SVG com tamanho</Button>
-      <Button type="button" variant="outlined" disabled={busy || !valid || !canRenderPng} onClick={() => void exportFile("png")}>Baixar PNG para impressão</Button>
+      <Button type="button" variant="contained" disabled={!canDownload} onClick={() => void exportFile("pdf")}>Baixar PDF vetorial</Button>
+      <Button type="button" variant="outlined" disabled={!canDownload} onClick={() => void exportFile("svg")}>Baixar SVG com tamanho</Button>
+      <Button type="button" variant="outlined" disabled={!canDownload || !canRenderPng} onClick={() => void exportFile("png")}>Baixar PNG para impressão</Button>
     </div>
     {pending && <p className="caption-2" role="status">Preparando {pending.toUpperCase()} para impressão…</p>}
     {error && <p className="caption-2 print-error" role="alert">{error}</p>}

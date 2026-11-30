@@ -261,6 +261,16 @@ def test_app03_openapi_describes_bounded_selection_and_custom_validation_errors(
         )
         assert client.get("/docs").status_code == 404
         assert client.get("/redoc").status_code == 404
+        asset_path = "/v1/jobs/{identifier}/assets/{region_id}"
+        [outline] = [
+            parameter
+            for parameter in spec["paths"][asset_path]["get"]["parameters"]
+            if parameter["name"] == "outline"
+        ]
+        assert outline["schema"]["enum"] == ["none", "white", "black"]
+        schemas = spec["components"]["schemas"]
+        assert schemas["PrintRequest"]["properties"]["outline"]["default"] == "none"
+        assert schemas["OutlineStyle"]["enum"] == outline["schema"]["enum"]
 
 
 def test_sec03_unexpected_adapter_errors_return_only_public_diagnostics(monkeypatch):
@@ -687,6 +697,201 @@ def test_print_requires_an_owned_approved_asset_and_valid_dimensions():
         assert client.post(endpoint, json=layout, headers=owner).status_code == 404
 
 
+def test_outlined_asset_formats_compatibility_and_ownership(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from hashlib import sha256
+    from threading import Event
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from logo_vectorization.evaluation._svg import render_svg
+    from logo_vectorization.product import printing
+
+    def archive_files(response):
+        assert response.status_code == 200
+        with ZipFile(BytesIO(response.content)) as archive:
+            return {name: archive.read(name) for name in archive.namelist()}
+
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        owner, outsider = workspace(client), workspace(client)
+        document = upload(client, owner, four_logos()).json()
+        document_path = f"/v1/documents/{document['id']}"
+        regions = [
+            {**draft(region), "enabled": index == 0}
+            for index, region in enumerate(document["selection"]["regions"])
+        ]
+        selection = client.put(
+            f"{document_path}/selection",
+            json={"expected_revision": 0, "regions": regions},
+            headers=owner,
+        ).json()
+        created = start_job(client, owner, document["id"], selection["revision"])
+        job = await_job(client, owner, created.json()["id"])
+        assert job["status"] == "completed", job
+        (result,) = job["regions"]
+        asset = result["asset_url"]
+        print_path = asset + "/print"
+        layout = {"width_mm": 50, "height_mm": 45, "margin_mm": 5, "dpi": 150}
+        approved = client.get(asset, headers=owner)
+        assert approved.status_code == 200
+        digest = result["outcome"]["asset"]["svg"]["sha256"]
+        assert sha256(approved.content).hexdigest() == digest
+        baseline_bundle = archive_files(client.get(job["bundle_url"], headers=owner))
+        explicit_default = client.get(f"{asset}?outline=none", headers=owner)
+        assert explicit_default.content == approved.content
+        assert (
+            explicit_default.headers["Content-Disposition"]
+            == approved.headers["Content-Disposition"]
+        )
+        legacy = client.post(
+            print_path, json={**layout, "format": "png"}, headers=owner
+        )
+        default = client.post(
+            print_path,
+            json={**layout, "format": "png", "outline": "none"},
+            headers=owner,
+        )
+        assert legacy.status_code == default.status_code == 200
+        assert legacy.content == default.content
+
+        for args in ("outline=sepia", "outline=", "outline=black&outline=white"):
+            invalid = client.get(f"{asset}?{args}", headers=owner)
+            assert (invalid.status_code, invalid.json()["error"]["code"]) == (
+                422,
+                "INVALID_REQUEST",
+            )
+        invalid_print = client.post(
+            print_path,
+            json={**layout, "format": "pdf", "outline": "sepia"},
+            headers=owner,
+        )
+        assert invalid_print.status_code == 422
+        assert invalid_print.json()["error"]["code"] == "INVALID_REQUEST"
+        assert client.get(f"{asset}?outline=white", headers=outsider).status_code == 404
+        assert (
+            client.get(
+                f"/v1/jobs/{job['id']}/assets/{uuid4()}?outline=white", headers=owner
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                print_path,
+                json={**layout, "format": "pdf", "outline": "white"},
+                headers=outsider,
+            ).status_code
+            == 404
+        )
+
+        for color, label, rgb in (("white", "branco", 255), ("black", "preto", 0)):
+            border = (rgb, rgb, rgb, 255)
+            outlined = client.get(f"{asset}?outline={color}", headers=owner)
+            assert outlined.status_code == 200, outlined.text
+            assert outlined.headers["Content-Type"] == "image/svg+xml"
+            assert outlined.headers["Cache-Control"] == "no-store"
+            assert (
+                outlined.headers["Content-Security-Policy"]
+                == "sandbox; default-src 'none'"
+            )
+            assert outlined.headers["Content-Disposition"].endswith(
+                f'-contorno-{label}.svg"'
+            )
+            root = ET.fromstring(outlined.content)
+            raw = render_svg(root, (512, 512))
+            assert raw.getpixel((256, 5)) == border
+            assert raw.getpixel((0, 0))[3] == 0
+            for format, media in (
+                ("pdf", "application/pdf"),
+                ("png", "image/png"),
+                ("svg", "image/svg+xml"),
+            ):
+                response = client.post(
+                    print_path,
+                    json={**layout, "format": format, "outline": color},
+                    headers=owner,
+                )
+                assert response.status_code == 200, response.text
+                assert response.headers["Content-Type"] == media
+                assert response.headers["Content-Disposition"].endswith(
+                    f'50x45mm-contorno-{label}.{format}"'
+                )
+                if format == "pdf":
+                    with pymupdf.open(stream=response.content, filetype="pdf") as pdf:
+                        page = pdf[0]
+                        assert (
+                            page.rect.width * 25.4 / 72,
+                            page.rect.height * 25.4 / 72,
+                        ) == pytest.approx((50, 45), abs=0.01)
+                        assert page.get_drawings() and not page.get_images()
+                        pixmap = page.get_pixmap(
+                            matrix=pymupdf.Matrix(4, 4), alpha=True
+                        )
+                        rendered = Image.frombytes(
+                            "RGBA", (pixmap.width, pixmap.height), pixmap.samples
+                        )
+                elif format == "png":
+                    rendered = Image.open(BytesIO(response.content))
+                    assert rendered.size == (295, 266)
+                    assert rendered.info["dpi"] == pytest.approx((150, 150), abs=0.02)
+                else:
+                    sheet = ET.fromstring(response.content)
+                    assert (sheet.get("width"), sheet.get("height")) == ("50mm", "45mm")
+                    rendered = render_svg(sheet, (500, 450))
+                center = rendered.width // 2
+                assert (
+                    rendered.getpixel((center, int(rendered.height * 4 / 45)))[3] == 0
+                )
+                assert (
+                    rendered.getpixel((center, int(rendered.height * 5.35 / 45)))
+                    == border
+                )
+                assert rendered.getpixel(
+                    (center, rendered.height // 2)
+                ) == pytest.approx(raw.getpixel((256, 256)), abs=1)
+
+        assert client.get(asset, headers=owner).content == approved.content
+        assert client.get(f"/v1/jobs/{job['id']}", headers=owner).json() == job
+        assert client.get(document_path, headers=owner).json()["selection"] == selection
+        assert (
+            archive_files(client.get(job["bundle_url"], headers=owner))
+            == baseline_bundle
+        )
+
+        started, release = Event(), Event()
+        real_run = printing.run
+
+        def hold_slot(*args, **kwargs):
+            started.set()
+            assert release.wait(timeout=5)
+            return real_run(*args, **kwargs)
+
+        with (
+            monkeypatch.context() as replace,
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            replace.setattr(printing, "run", hold_slot)
+            pending = pool.submit(client.get, f"{asset}?outline=white", headers=owner)
+            try:
+                assert started.wait(timeout=5)
+                competing = client.get(f"{asset}?outline=black", headers=owner)
+                assert competing.status_code == 409
+                assert competing.json()["error"]["code"] == "CAPACITY"
+                assert (
+                    client.post(
+                        print_path, json={**layout, "format": "svg"}, headers=owner
+                    ).status_code
+                    == 409
+                )
+                assert client.get(asset, headers=owner).content == approved.content
+                assert (
+                    client.delete(f"/v1/jobs/{job['id']}", headers=owner).status_code
+                    == 204
+                )
+            finally:
+                release.set()
+            assert pending.result(timeout=10).status_code == 404
+
+
 def test_app02_can_deliver_an_svg_larger_than_the_source_byte_limit():
     from PIL import ImageDraw
 
@@ -790,6 +995,24 @@ def test_app02_detected_raster_frame_is_selected_and_processed_without_padding(
                 )
                 assert rendered.getpixel((w // 2, h // 5)) == (255, 255, 255, 255)
                 assert rendered.getpixel((w // 2, h // 2)) == (0, 0, 0, 255)
+        outlined = client.get(f"{processed['asset_url']}?outline=white", headers=auth)
+        assert outlined.status_code == 200, outlined.text
+        variant = ET.fromstring(outlined.content)
+        x, y, width, height = map(float, variant.get("viewBox").split())
+        assert x < 0 and y < 0 and width > 280 and height > 376
+        drawn = render_svg(variant, (580, 780))
+
+        def sample(px, py):
+            return drawn.getpixel(
+                (
+                    int((px - x) / width * drawn.width),
+                    int((py - y) / height * drawn.height),
+                )
+            )
+
+        assert sample(140, -2) == (255, 255, 255, 255)
+        assert sample(1, 1)[3] == 0
+        assert sample(140, 188) == (0, 0, 0, 255)
 
 
 def test_app02_expanding_opaque_raster_retains_its_unchanged_foreground_mask():

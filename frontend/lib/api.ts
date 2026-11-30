@@ -1,5 +1,6 @@
 export type Box = [number, number, number, number];
 export type Background = "preserve" | "transparent" | "needs_review";
+export type OutlineStyle = "none" | "white" | "black";
 export type Region = {
   id: string;
   page_index: number;
@@ -58,7 +59,18 @@ export type PrintLayout = {
   margin_mm: number;
   format: "pdf" | "png" | "svg";
   dpi: 150 | 300;
+  outline?: OutlineStyle;
 };
+
+export const outlineSuffix: Record<OutlineStyle, string> = {
+  none: "",
+  white: "-contorno-branco",
+  black: "-contorno-preto",
+};
+
+export function outlinedAsset(path: string, outline: OutlineStyle) {
+  return outline === "none" ? path : `${path}?outline=${outline}`;
+}
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -92,6 +104,7 @@ export async function request(path: string, token?: string, options: RequestInit
     INVALID_REQUEST: "Confira os valores informados e tente novamente.",
     INVALID_SELECTION: "A seleção não corresponde às regiões detectadas.",
     CAPACITY: "A capacidade local está ocupada. Aguarde ou remova um resultado anterior.",
+    OUTLINE_FAILED: "Não foi possível preparar o contorno. Tente novamente ou selecione Sem contorno.",
     PRINT_FAILED: "Não foi possível gerar o arquivo para impressão.",
   };
   throw new ApiError(response.status, code, messages[code] ?? "Não foi possível concluir a operação.");

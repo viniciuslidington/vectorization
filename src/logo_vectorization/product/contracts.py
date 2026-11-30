@@ -18,6 +18,14 @@ from ..core import (
 
 type PageIndex = Annotated[int, Field(ge=0)]
 type OriginID = Annotated[str, Field(min_length=1, max_length=128)]
+type OutlineStyle = Literal["none", "white", "black"]
+
+OUTLINE_SUFFIX: dict[OutlineStyle, str] = {
+    "none": "",
+    "white": "-contorno-branco",
+    "black": "-contorno-preto",
+}
+OUTLINE_BUDGET_EXIT = 70
 
 
 class ProductModel(BaseModel):
@@ -36,6 +44,7 @@ class PrintRequest(ProductModel):
     margin_mm: Annotated[int, Field(ge=0, lt=1000)] = 0
     format: Literal["pdf", "png", "svg"]
     dpi: Literal[150, 300] = 300
+    outline: OutlineStyle = "none"
 
 
 class ErrorDetail(ProductModel):

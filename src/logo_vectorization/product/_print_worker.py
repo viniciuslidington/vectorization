@@ -1,4 +1,4 @@
-"""Render print files inside the existing local worker sandbox."""
+"""Render print files and SVG variants inside the local worker sandbox."""
 
 import json
 import resource
@@ -11,7 +11,7 @@ _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 
 
 def main() -> None:
-    input_limit, output_limit, rss = map(int, sys.argv[1:])
+    input_limit, output_limit, rss, max_nodes, max_segments = map(int, sys.argv[1:])
     if sys.platform.startswith("linux"):
         _, hard = resource.getrlimit(resource.RLIMIT_AS)
         cap = rss if hard == resource.RLIM_INFINITY else min(rss, hard)
@@ -20,12 +20,34 @@ def main() -> None:
     cap = output_limit if hard == resource.RLIM_INFINITY else min(output_limit, hard)
     resource.setrlimit(resource.RLIMIT_FSIZE, (cap, cap))
 
-    from ..evaluation._svg import inspect_svg, render_svg
-    from .contracts import PrintRequest
+    from ..evaluation._svg import (
+        SvgBudgetExceeded,
+        SvgGeometryBudgetExceeded,
+        inspect_svg,
+        render_svg,
+    )
+    from .contracts import OUTLINE_BUDGET_EXIT, PrintRequest
 
     options, pixels = json.loads(sys.stdin.buffer.readline(1024))
-    layout = PrintRequest.model_validate(options)
     svg = sys.stdin.buffer.read(input_limit + 1)
+    if options in ("white", "black"):
+        from ._outline import outline_svg
+
+        try:
+            sys.stdout.buffer.write(
+                outline_svg(
+                    svg,
+                    options,
+                    input_limit,
+                    max_nodes=max_nodes,
+                    max_segments=max_segments,
+                )
+            )
+        except (SvgBudgetExceeded, SvgGeometryBudgetExceeded):
+            raise SystemExit(OUTLINE_BUDGET_EXIT) from None
+        return
+
+    layout = PrintRequest.model_validate(options)
     if len(svg) > input_limit:
         raise ValueError("SVG exceeds the print input limit")
     root, _ = inspect_svg(svg)

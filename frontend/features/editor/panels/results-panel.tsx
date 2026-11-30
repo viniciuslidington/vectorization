@@ -1,15 +1,22 @@
 import Paper from "@mui/material/Paper";
 import Button from "@mui/material/Button";
+import Select from "@mui/material/Select";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
 import type { RefObject } from "react";
-import type { Job, Result, Selection } from "../../../lib/api";
+import { outlinedAsset } from "../../../lib/api";
+import type { Job, OutlineStyle, Result, Selection } from "../../../lib/api";
 import { issueText, resultIssue, statusText } from "./labels";
 
-export function ResultsPanel({ headingRef, job, selection, selectionChanged, mark, compare, exportSized, download, clear, busy }: {
+export function ResultsPanel({ headingRef, job, selection, selectionChanged, mark, compare, exportSized, download, downloadSvg, outlines, setOutline, outlineLoading, outlineError, clear, busy }: {
   headingRef: RefObject<HTMLHeadingElement | null>;
   selectionChanged: boolean;
   job: Job; selection: Selection; mark?: string; compare: (item: Result) => void; exportSized: (item: Result) => void;
   download: (url: string, filename: string) => void; clear: () => void; busy: boolean;
+  downloadSvg: (path: string, index: number) => void;
+  outlines: ReadonlyMap<string, OutlineStyle>;
+  setOutline: (path: string, value: OutlineStyle) => void;
+  outlineLoading: string | null;
+  outlineError: { path: string; message: string } | null;
 }) {
   const regionsById = new Map<string, { page: number; number: number }>();
   const pageCounts = new Map<number, number>();
@@ -39,16 +46,32 @@ export function ResultsPanel({ headingRef, job, selection, selectionChanged, mar
           const region = regionsById.get(item.region_id);
           const label = `result-${item.region_id}`;
           const assetUrl = item.asset_url;
+          const outline = assetUrl ? outlines.get(assetUrl) ?? "none" : "none";
+          const path = assetUrl ? outlinedAsset(assetUrl, outline) : null;
+          const failed = outlineError !== null && outlineError.path === path;
           return <li key={item.region_id}>
             <div>
               <span id={label} className="title-4">{region ? `Região ${region.number} · Página ${region.page}` : `Resultado ${index + 1}`}</span>
               <p className="caption-2">{statusText(item.outcome.status)}{issue ? ` · ${issueText(issue)}` : ""}</p>
             </div>
-            {assetUrl && <div className="button-group">
-              {item.outcome.asset && <Button type="button" variant="contained" aria-describedby={label} onClick={() => exportSized(item)}>Exportar com tamanho</Button>}
-              <Button type="button" variant="outlined" aria-describedby={label} aria-pressed={mark === item.region_id} onClick={() => compare(item)}>Comparar</Button>
-              <Button type="button" variant="outlined" aria-describedby={label} disabled={busy} onClick={() => download(assetUrl, `logo-${index + 1}.svg`)}>Baixar SVG</Button>
-            </div>}
+            {assetUrl && <>
+              <div className="button-group">
+                <label className="inline-control caption-4">
+                  <span id={`${label}-outline`}>Adicionar contorno?</span>
+                  <Select native value={outline} disabled={busy}
+                    inputProps={{ "aria-labelledby": `${label}-outline ${label}` }}
+                    onChange={(event) => setOutline(assetUrl, event.target.value as OutlineStyle)}>
+                    <option value="none">Sem contorno</option>
+                    <option value="white">Branco</option>
+                    <option value="black">Preto</option>
+                  </Select>
+                </label>
+                {item.outcome.asset && <Button type="button" variant="contained" aria-describedby={label} onClick={() => exportSized(item)}>Exportar com tamanho</Button>}
+                <Button type="button" variant="outlined" aria-describedby={label} aria-pressed={mark === item.region_id} onClick={() => compare(item)}>Comparar</Button>
+                <Button type="button" variant="outlined" aria-describedby={label} disabled={busy || outlineLoading === path} onClick={() => downloadSvg(assetUrl, index)}>Baixar SVG</Button>
+              </div>
+              {failed && <p className="result-outline-error caption-2" role="alert">{outlineError.message}</p>}
+            </>}
           </li>;
         })}
       </ul>}

@@ -91,6 +91,10 @@ class SvgBudgetExceeded(ValueError):
     """The SVG exceeds validation or render-graph limits."""
 
 
+class SvgGeometryBudgetExceeded(ValueError):
+    """The SVG exceeds coordinate or nesting limits."""
+
+
 def _numbers(value: str) -> tuple[float, ...]:
     values = []
     end = 0
@@ -98,8 +102,10 @@ def _numbers(value: str) -> tuple[float, ...]:
         if any(item not in " ,\n\r\t" for item in value[end : match.start()]):
             raise ValueError("invalid numeric attributes")
         number = float(match[0])
-        if not isfinite(number) or abs(number) > 1e7:
-            raise ValueError("unbounded coordinates")
+        if not isfinite(number):
+            raise ValueError("nonfinite coordinates")
+        if abs(number) > 1e7:
+            raise SvgGeometryBudgetExceeded("SVG coordinate budget")
         values.append(number)
         end = match.end()
     if not values or any(item not in " ,\n\r\t" for item in value[end:]):
@@ -130,8 +136,10 @@ def _links(node: ET.Element) -> tuple[tuple[str, str], ...]:
                 raise ValueError("unsupported SVG path data")
             for number in _NUMBER.finditer(value):
                 numeric = float(number[0])
-                if not isfinite(numeric) or abs(numeric) > 1e7:
-                    raise ValueError("unbounded path")
+                if not isfinite(numeric):
+                    raise ValueError("nonfinite path")
+                if abs(numeric) > 1e7:
+                    raise SvgGeometryBudgetExceeded("SVG path coordinate budget")
         elif attr == "transform":
             if not _TRANSFORM.fullmatch(value):
                 raise ValueError("unsupported transform")
@@ -247,8 +255,10 @@ def inspect_svg(
         scans += 1
         if scans > max_nodes:
             raise SvgBudgetExceeded("expanded SVG node budget")
-        if len(active) > 64 or node in active:
-            raise ValueError("cyclic/deep SVG resources")
+        if node in active:
+            raise ValueError("cyclic SVG resources")
+        if len(active) > 64:
+            raise SvgGeometryBudgetExceeded("SVG resource depth budget")
         active = active | {node}
         kind = node.tag.removeprefix(_SVG)
         visible = visible and float(node.get("opacity", "1")) > 0

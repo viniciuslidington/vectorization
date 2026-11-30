@@ -4,8 +4,8 @@ import Button from "@mui/material/Button";
 import Alert from "@mui/material/Alert";
 import { PlayIcon, StackIcon, FileXIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, body, isActive, json, request, requestErrorMessage } from "../../lib/api";
-import type { DocumentView, Job, PrintLayout, Result, Selection } from "../../lib/api";
+import { ApiError, body, isActive, json, outlinedAsset, outlineSuffix, request, requestErrorMessage } from "../../lib/api";
+import type { DocumentView, Job, OutlineStyle, PrintLayout, Result, Selection } from "../../lib/api";
 import { rasterizePng, saveDownload } from "./export/download";
 import type { ImageSize } from "./export/download";
 import { AdjustmentPanel } from "./panels/adjustment-panel";
@@ -48,6 +48,9 @@ export function Workbench() {
   const [snapshot, setSnapshot] = useState<Selection | null>(null);
   const [inspection, setInspection] = useState<{ result: Result; destination: "compare" | "export" } | null>(null);
   const picked = inspection?.result;
+  const [outlines, setOutlines] = useState(() => new Map<string, OutlineStyle>());
+  const [outlineError, setOutlineError] = useState<{ path: string; message: string } | null>(null);
+  const pickedOutline = picked?.asset_url ? outlines.get(picked.asset_url) ?? "none" : "none";
   const [surface, setSurface] = useState("checker");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -69,7 +72,8 @@ export function Workbench() {
   const sharedPreview = comparedPage?.preview_url === page?.preview_url;
   const comparisonPreview = useAsset(sharedPreview ? null : comparedPage?.preview_url, token);
   const originalCrop = sharedPreview ? preview : comparisonPreview;
-  const svg = useAsset(picked?.asset_url, token);
+  const svgPath = picked?.asset_url ? outlinedAsset(picked.asset_url, pickedOutline) : null;
+  const svg = useAsset(svgPath, token, pickedOutline !== "none");
   const polling = isActive(job?.status);
   const { pollError, clearPollError, retryPolling } = useJobPolling(polling ? job?.id : undefined, token, setJob);
   const documentId = document?.id;
@@ -163,6 +167,8 @@ export function Workbench() {
     setJob(null);
     setSnapshot(null);
     setInspection(null);
+    setOutlines(new Map());
+    setOutlineError(null);
     clearPollError();
     setModalError("");
     setModalMinimized(false);
@@ -230,13 +236,28 @@ export function Workbench() {
     });
   }
 
+  function downloadSvg(path: string, index: number) {
+    if (!token) return;
+    const outline = outlines.get(path) ?? "none";
+    const url = outlinedAsset(path, outline);
+    const filename = `logo-${index + 1}${outlineSuffix[outline]}.svg`;
+    if (outline === "none") {
+      download(url, filename);
+      return;
+    }
+    void perform(async () => {
+      setOutlineError(null);
+      saveDownload(await (await request(url, token)).blob(), filename);
+    }, { reportError: (message) => setOutlineError({ path: url, message }) });
+  }
+
   function downloadPng(size: ImageSize) {
     if (!svg.blob || !job || !picked) return;
     const source = svg.blob;
     const ordinal = job.regions.findIndex((item) => item.region_id === picked.region_id) + 1;
     void perform(async () => {
       const png = await rasterizePng(source, size);
-      saveDownload(png, `logo-${ordinal}-${size.width}x${size.height}.png`);
+      saveDownload(png, `logo-${ordinal}-${size.width}x${size.height}${outlineSuffix[pickedOutline]}.png`);
     }, { failureMessage: "Não foi possível gerar o PNG. Tente novamente com um tamanho menor." });
   }
 
@@ -245,8 +266,8 @@ export function Workbench() {
     const path = picked.asset_url;
     const ordinal = job.regions.findIndex((item) => item.region_id === picked.region_id) + 1;
     await perform(async () => {
-      const response = await request(`${path}/print`, token, body(layout, "POST"));
-      saveDownload(await response.blob(), `logo-${ordinal}-${layout.width_mm}x${layout.height_mm}mm.${layout.format}`);
+      const response = await request(`${path}/print`, token, body({ ...layout, outline: pickedOutline }, "POST"));
+      saveDownload(await response.blob(), `logo-${ordinal}-${layout.width_mm}x${layout.height_mm}mm${outlineSuffix[pickedOutline]}.${layout.format}`);
     }, { reportError });
   }
 
@@ -306,10 +327,17 @@ export function Workbench() {
             selectionChanged={pendingChanges || regions.savedRevision !== snapshot.revision}
             compare={(result) => setInspection({ result, destination: "compare" })}
             exportSized={(result) => setInspection({ result, destination: "export" })} download={download}
+            downloadSvg={downloadSvg} outlines={outlines}
+            setOutline={(path, outline) => {
+              setOutlineError(null);
+              setOutlines((current) => new Map(current).set(path, outline));
+            }}
+            outlineError={outlineError} outlineLoading={pickedOutline !== "none" && !svg.url && !svg.error ? svgPath : null}
             clear={() => removeResult()} />}
         {compared && comparedPage && <AssetComparison headingRef={comparisonHeading} printHeadingRef={printHeading}
           region={compared} page={comparedPage} source={originalCrop.url}
           sourceError={originalCrop.error} svg={svg.url} error={svg.error} surface={surface} setSurface={setSurface}
+          outline={pickedOutline} outlineRatio={svg.ratio} retrySvg={svg.retry}
           exportBox={picked?.outcome.asset?.view_box}
           frameClipped={picked?.outcome.asset?.provenance.some(({ key, value }) => key === "export.frame_contour" && value === true) ?? false}
           downloadPng={downloadPng} downloadPrint={downloadPrint} busy={busy} />}
