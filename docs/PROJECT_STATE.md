@@ -270,5 +270,15 @@ The print export endpoint now accepts SVG and writes the chosen page width and h
 
 Chrome downloaded both new A2 files for the local sign. The 4961 × 7016 PNG and the 420 × 594 mm SVG both rendered with four transparent corners, retained the black frame and kept the white interior opaque. The clipped asset scored 0.975961 SSIM and 0.999784 foreground IoU against the clipped reference. All 279 Python and ten Chrome tests passed. Independent review also exported the design in all three print formats with a 10 mm margin.
 
+## Backend remodeling proposal
+
+The proposed local backend work starts with instrumentation and per-job page preparation, then tests bounded concurrency, cancellation and repeated export reuse. A timing sample compared a four-region native PDF with a framed JPEG, including PDF and 300 DPI PNG exports at A2. The accepted v1 workspace lifecycle and native sandbox remain the starting constraints. [Proposal and baseline observations](backend-remodeling.md)
+
+## Local 600 DPI print PNG
+
+The print exporter accepts 600 DPI in addition to 150 and 300 DPI. A 600 DPI PNG is limited to 16,384 pixels per side, 144 million total pixels and the existing encoded byte cap. Large raster exports render overlapping strips of the approved SVG and stream RGBA rows into the PNG, with density recorded in its metadata. The 150 and 300 DPI options retain their original limits and rendering path.
+
+The local plate exported at A2 as 9,921 × 14,031 pixels with 600 DPI and transparent corners. One run under concurrent local verification took 54.7 seconds and produced a 5,481,562-byte PNG. The stripe regression compares a transparent curve against a single render and checks positions at strip boundaries. The API regression checks 600 DPI metadata and rejects an oversized request. The Chrome test verifies that the A2 PNG option is available. The Python suite passed 280 tests and the Chrome suite passed ten. Independent review rendered the actual plate with forced stripes at 840 × 1,188 and matched the full renderer pixel for pixel. [Export contract](product-api.md#browser-editor)
+
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.
