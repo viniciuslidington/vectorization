@@ -232,6 +232,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
 });
 
 test("chooses an independent outline per logo and exports the current preview", async ({ page }) => {
+  // The full flow launches multiple real render workers on CI.
+  test.setTimeout(60_000);
   let jobStarts = 0;
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/jobs")) jobStarts += 1;
