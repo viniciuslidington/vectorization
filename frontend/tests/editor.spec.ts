@@ -9,7 +9,7 @@ const root = resolve(process.cwd(), "..");
 let pdf: Buffer;
 let multipage: Buffer;
 
-function fixture(pages: number) {
+function fixture(pages: number, firstHeight = 110) {
   return execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
 import sys
 import pymupdf
@@ -20,9 +20,10 @@ with pymupdf.open() as source:
         page.draw_rect(page.rect, color=None, fill=(0.1, 0.15, 0.25))
         for index, x in enumerate((45, 230, 415, 600)):
             color = (0.9, 0.4, 0.35) if index % 2 else (0.25, 0.7, 0.45)
-            page.draw_rect((x, 54, x + 110, 164), color=None, fill=color)
+            height = int(sys.argv[2]) if index == 0 else 110
+            page.draw_rect((x, 54, x + 110, 54 + height), color=None, fill=color)
     sys.stdout.buffer.write(source.tobytes(no_new_id=True))
-`, String(pages)], { cwd: root });
+`, String(pages), String(firstHeight)], { cwd: root });
 }
 
 test.beforeAll(() => {
@@ -150,6 +151,10 @@ test("edits the four-logo detection, processes two regions and downloads their i
 
   const print = compare.getByRole("region", { name: "Exportação para impressão" });
   await expect(print.getByLabel("Tamanho da página")).toHaveValue("a2");
+  await print.getByLabel("Resolução do PNG").selectOption("600");
+  await expect(print.getByText(/9921 × 14031 px/)).toBeVisible();
+  await expect(print.getByRole("button", { name: "Baixar PNG para impressão" })).toBeEnabled();
+  await print.getByLabel("Resolução do PNG").selectOption("300");
   expect(await print.getByLabel("Tamanho da página").evaluate((select) => select.clientHeight)).toBeGreaterThanOrEqual(34);
   const printButton = print.getByRole("button", { name: "Baixar PDF vetorial" });
   const failedPrint = Promise.withResolvers<void>();
@@ -230,6 +235,124 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeVisible();
 });
 
+test("chooses an independent outline per logo and exports the current preview", async ({ page }) => {
+  // The full flow launches multiple real render workers on CI.
+  test.setTimeout(60_000);
+  let jobStarts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/jobs")) jobStarts += 1;
+  });
+  await openFixture(page, fixture(1, 80));
+  for (const number of [3, 4]) {
+    await page.getByRole("checkbox", { name: `Processar região ${number}`, exact: true }).uncheck();
+  }
+  await page.getByRole("button", { name: "Processar seleção" }).click();
+  const result = page.getByRole("region", { name: "Processamento" });
+  await expect(result.getByRole("status")).toHaveText("Concluído · 2 de 2 regiões", { timeout: 20_000 });
+  const rows = result.getByRole("listitem");
+  const outline = (index: number) => rows.nth(index).getByRole("combobox", { name: /^Adicionar contorno\?/ });
+  const compare = page.getByRole("region", { name: "Comparação do SVG aprovado" });
+  const sheet = compare.getByRole("figure", { name: "Prévia da página para impressão" });
+  const original = await download(page, "Baixar SVG");
+  const originalBytes = await readFile(await original.path());
+  expect(original.suggestedFilename()).toBe("logo-1.svg");
+  await expect(outline(0)).toHaveValue("none");
+  await expect(outline(1)).toHaveValue("none");
+  await outline(0).selectOption("black");
+  await outline(1).selectOption("white");
+  await rows.nth(1).getByRole("button", { name: "Comparar" }).click();
+  const white = compare.getByRole("img", { name: "SVG com contorno branco" });
+  await expect(white).toBeVisible();
+  await expect(sheet.locator("img")).toHaveAttribute("src", (await white.getAttribute("src"))!);
+  const whiteEvent = page.waitForEvent("download");
+  await rows.nth(1).getByRole("button", { name: "Baixar SVG" }).click();
+  expect((await whiteEvent).suggestedFilename()).toBe("logo-2-contorno-branco.svg");
+  await rows.nth(0).getByRole("button", { name: "Comparar" }).click();
+  const black = compare.getByRole("img", { name: "SVG com contorno preto" });
+  await expect(black).toBeVisible();
+  await expect(outline(0)).toHaveValue("black");
+  await expect(outline(1)).toHaveValue("white");
+
+  const whiteStarted = Promise.withResolvers<void>();
+  const releaseWhite = Promise.withResolvers<void>();
+  const whiteServed = Promise.withResolvers<void>();
+  await page.route((url) => url.searchParams.get("outline") === "white", async (route) => {
+    const response = await route.fetch();
+    whiteStarted.resolve();
+    await releaseWhite.promise;
+    // The editor may have cancelled this request before the late response arrives.
+    await route.fulfill({ response }).catch(() => {});
+    whiteServed.resolve();
+  }, { times: 1 });
+  const waitingForSlot = page.waitForResponse((response) =>
+    response.status() === 409 && new URL(response.url()).searchParams.get("outline") === "black");
+  await page.route((url) => url.searchParams.get("outline") === "black", async (route) => {
+    await route.fulfill({ status: 409, json: { error: { code: "CAPACITY" } } });
+  }, { times: 1 });
+  await outline(0).selectOption("white");
+  await whiteStarted.promise;
+  await expect(compare.getByText("Carregando SVG…")).toBeVisible();
+  await expect(compare.getByRole("button", { name: "Baixar PDF vetorial" })).toBeDisabled();
+  await expect(rows.nth(0).getByRole("button", { name: "Baixar SVG" })).toBeDisabled();
+  await outline(0).selectOption("black");
+  await waitingForSlot;
+  await expect(black).toBeVisible();
+  releaseWhite.resolve();
+  await whiteServed.promise;
+  await expect(black).toBeVisible();
+  await expect(white).toHaveCount(0);
+  await expect(sheet.locator("img")).toHaveAttribute("src", (await black.getAttribute("src"))!);
+
+  await compare.getByText("PNG em pixels", { exact: true }).click();
+  const blackSvg = await download(page, "Baixar SVG");
+  expect(blackSvg.suggestedFilename()).toBe("logo-1-contorno-preto.svg");
+  const svg = await readFile(await blackSvg.path(), "utf8");
+  const [, , width, height] = svg.match(/viewBox="([^"]+)"/)![1].split(/\s+/).map(Number);
+  await compare.getByLabel("Largura em px").fill("400");
+  const pngHeight = Math.round(400 * height / width);
+  await expect(compare.getByLabel("Altura em px")).toHaveValue(String(pngHeight));
+  const png = await download(page, "Baixar PNG");
+  expect(png.suggestedFilename()).toBe(`logo-1-400x${pngHeight}-contorno-preto.png`);
+  execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
+import sys
+from PIL import Image
+with Image.open(sys.argv[1]) as image:
+    assert image.size == (400, int(sys.argv[2]))
+    assert image.getpixel((200, 3)) == (0, 0, 0, 255)
+    assert image.getpixel((0, 0))[3] == 0
+`, await png.path(), String(pngHeight)], { cwd: root });
+  const print = compare.getByRole("region", { name: "Exportação para impressão" });
+  const posted = page.waitForRequest((request) => request.url().endsWith("/print"));
+  const pdfDownload = await download(page, "Baixar PDF vetorial");
+  expect(pdfDownload.suggestedFilename()).toBe("logo-1-420x594mm-contorno-preto.pdf");
+  expect((await posted).postDataJSON().outline).toBe("black");
+  await expect(print.getByRole("button", { name: "Baixar PDF vetorial" })).toBeEnabled();
+
+  await page.route((url) => url.searchParams.get("outline") === "white", async (route) => {
+    await route.fulfill({ status: 503, json: { error: { code: "OUTLINE_FAILED" } } });
+  }, { times: 1 });
+  await outline(0).selectOption("white");
+  await expect(compare.getByRole("alert")).toContainText("Não foi possível preparar o contorno");
+  await expect(outline(0)).toHaveValue("white");
+  await compare.getByRole("button", { name: "Tentar novamente" }).click();
+  await expect(white).toBeVisible();
+  await outline(0).selectOption("none");
+  await expect(compare.getByRole("img", { name: "SVG aprovado" })).toBeVisible();
+  const restored = await download(page, "Baixar SVG");
+  expect(restored.suggestedFilename()).toBe("logo-1.svg");
+  expect(await readFile(await restored.path())).toEqual(originalBytes);
+  expect(jobStarts).toBe(1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(outline(1)).toBeVisible();
+  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBe(390);
+  await outline(1).focus();
+  await expect(outline(1)).toBeFocused();
+  await rows.nth(1).getByRole("button", { name: "Comparar" }).click();
+  await expect(white).toBeVisible();
+  await page.getByRole("button", { name: "Encerrar sessão" }).click();
+});
+
 test("preserves the transparent center of an approved logo when exporting PNG", async ({ page }) => {
   const ring = execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
 import sys
@@ -266,6 +389,25 @@ with Image.open(sys.argv[1]) as png:
     assert png.convert("RGBA").getpixel((128, 128))[3] == 0
     assert png.convert("RGBA").getpixel((64, 128)) == (67, 86, 152, 255)
 `, await png.path()], { cwd: root });
+  const outline = result.getByRole("combobox", { name: /^Adicionar contorno\?/ });
+  await outline.selectOption("white");
+  await expect(compare.getByRole("img", { name: "SVG com contorno branco" })).toBeVisible();
+  const outlined = await download(page, "Baixar PNG");
+  expect(outlined.suggestedFilename()).toBe("logo-1-256x256-contorno-branco.png");
+  execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
+import sys
+from PIL import Image
+
+with Image.open(sys.argv[1]) as png:
+    assert png.size == (256, 256)
+    edge = [png.getpixel((128, y)) for y in range(16)]
+    assert (255, 255, 255, 255) in edge, edge
+    assert png.getpixel((0, 0))[3] == 0
+    assert png.getpixel((128, 128))[3] == 0
+    assert png.getpixel((64, 128)) == (67, 86, 152, 255)
+`, await outlined.path()], { cwd: root });
+  await outline.selectOption("none");
+  await expect(compare.getByRole("img", { name: "SVG aprovado" })).toBeVisible();
   await print.getByLabel("Tamanho da página").selectOption("a2-landscape");
   const sheet = print.getByRole("figure", { name: "Prévia da página para impressão" });
   await expect(sheet).toContainText("59,4 × 42 cm");

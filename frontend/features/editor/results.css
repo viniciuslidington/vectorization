@@ -7,6 +7,8 @@
 .results-content ul { list-style: none; padding: 0; }
 .results-content li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: .5rem 0; gap: .5rem; border-bottom: 1px solid var(--line); }
 .results-content li:last-child { border-bottom: 0; }
+.result-outline-error { flex-basis: 100%; color: var(--danger); }
+.outline-preview-error { display: grid; justify-items: start; gap: .5rem; }
 .processing-dialog {
   width: min(34rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);

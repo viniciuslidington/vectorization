@@ -1,17 +1,108 @@
-"""Bound rendering of physical print downloads from an approved SVG."""
+"""Bound rendering of export files from approved SVGs."""
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from subprocess import DEVNULL, TimeoutExpired, run
 from tempfile import TemporaryDirectory, TemporaryFile
 from threading import BoundedSemaphore
+from time import monotonic
 
 from .._local_worker import worker_command
 from ..core import Config
-from .contracts import PrintRequest
+from .contracts import (
+    OUTLINE_BUDGET_EXIT,
+    STANDARD_PRINT_PIXELS,
+    OutlineStyle,
+    PrintRequest,
+)
 from .state import ApiError
 
 _RENDER_SLOT = BoundedSemaphore(1)
 _MAX_OUTPUT_BYTES = 128 * 1024**2
+
+
+@contextmanager
+def _render_slot() -> Iterator[None]:
+    if not _RENDER_SLOT.acquire(blocking=False):
+        raise ApiError(409, "CAPACITY", "Another export is being rendered.")
+    try:
+        yield
+    finally:
+        _RENDER_SLOT.release()
+
+
+def _render(
+    svg: bytes,
+    options: PrintRequest | OutlineStyle,
+    config: Config,
+    deadline: float,
+    pixels: tuple[int, int] | None = None,
+) -> bytes:
+    is_print = isinstance(options, PrintRequest)
+    settings: dict[str, object] | OutlineStyle
+    if isinstance(options, PrintRequest):
+        settings = options.model_dump()
+        output_limit = _MAX_OUTPUT_BYTES
+        marker = {"pdf": b"%PDF-", "png": b"\x89PNG\r\n\x1a\n", "svg": b"<svg"}[
+            options.format
+        ]
+    else:
+        settings = options
+        output_limit = config.limits.max_svg_artifact_bytes
+        marker = b"<svg"
+    try:
+        with (
+            TemporaryDirectory(prefix="logo-print-") as directory,
+            TemporaryFile() as output,
+        ):
+            payload = json.dumps([settings, pixels]).encode() + b"\n" + svg
+            completed = run(
+                (
+                    *worker_command("logo_vectorization.product._print_worker"),
+                    str(config.limits.max_svg_artifact_bytes),
+                    str(output_limit),
+                    str(config.limits.max_worker_rss_bytes or 1024**3),
+                    str(min(config.limits.max_components_per_page or 50_000, 50_000)),
+                    str(
+                        min(
+                            config.limits.max_path_segments_per_page or 250_000, 250_000
+                        )
+                    ),
+                ),
+                input=payload,
+                stdout=output,
+                stderr=DEVNULL,
+                cwd=directory,
+                env={
+                    "RAYON_NUM_THREADS": "1",
+                    "OPENBLAS_NUM_THREADS": "1",
+                    "OMP_NUM_THREADS": "1",
+                },
+                timeout=max(0, deadline - monotonic()),
+                check=False,
+            )
+            if not is_print and completed.returncode == OUTLINE_BUDGET_EXIT:
+                raise ApiError(422, "LIMIT_EXCEEDED", "Outline exceeds the SVG limit.")
+            output.seek(0)
+            if completed.returncode == 0 and output.read(len(marker)) == marker:
+                output.seek(0)
+                result = output.read(output_limit + 1)
+                if len(result) <= output_limit:
+                    return result
+    except (TimeoutExpired, OSError):
+        pass
+    if is_print:
+        raise ApiError(503, "PRINT_FAILED", "Could not render the print file.")
+    raise ApiError(503, "OUTLINE_FAILED", "Could not render the outline.")
+
+
+def render_outline(svg: bytes, outline: OutlineStyle, config: Config) -> bytes:
+    if outline == "none":
+        return svg
+    with _render_slot():
+        deadline = monotonic() + min(30, config.limits.max_instance_seconds)
+        return _render(svg, outline, config, deadline)
 
 
 def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
@@ -23,49 +114,22 @@ def render_print(svg: bytes, layout: PrintRequest, config: Config) -> bytes:
             round(layout.width_mm * layout.dpi / 25.4),
             round(layout.height_mm * layout.dpi / 25.4),
         )
-        if max(pixels) > 8192 or pixels[0] * pixels[1] > 40_000_000:
+        side, area = (
+            (16_384, 144_000_000)
+            if layout.dpi == 600
+            else (8192, STANDARD_PRINT_PIXELS)
+        )
+        if max(pixels) > side or pixels[0] * pixels[1] > area:
             raise ApiError(
                 422, "LIMIT_EXCEEDED", "PNG dimensions exceed the print limit."
             )
 
-    if not _RENDER_SLOT.acquire(blocking=False):
-        raise ApiError(409, "CAPACITY", "Another print export is being rendered.")
-    try:
-        with (
-            TemporaryDirectory(prefix="logo-print-") as directory,
-            TemporaryFile() as output,
-        ):
-            payload = json.dumps([layout.model_dump(), pixels]).encode() + b"\n" + svg
-            completed = run(
-                (
-                    *worker_command("logo_vectorization.product._print_worker"),
-                    str(config.limits.max_svg_artifact_bytes),
-                    str(_MAX_OUTPUT_BYTES),
-                    str(config.limits.max_worker_rss_bytes or 1024**3),
-                ),
-                input=payload,
-                stdout=output,
-                stderr=DEVNULL,
-                cwd=directory,
-                env={
-                    "RAYON_NUM_THREADS": "1",
-                    "OPENBLAS_NUM_THREADS": "1",
-                    "OMP_NUM_THREADS": "1",
-                },
-                timeout=min(30, config.limits.max_instance_seconds),
-                check=False,
-            )
-            marker = {"pdf": b"%PDF-", "png": b"\x89PNG\r\n\x1a\n", "svg": b"<svg"}[
-                layout.format
-            ]
-            output.seek(0)
-            if completed.returncode == 0 and output.read(len(marker)) == marker:
-                output.seek(0)
-                result = output.read(_MAX_OUTPUT_BYTES + 1)
-                if len(result) <= _MAX_OUTPUT_BYTES:
-                    return result
-    except (TimeoutExpired, OSError):
-        pass
-    finally:
-        _RENDER_SLOT.release()
-    raise ApiError(503, "PRINT_FAILED", "Could not render the print file.")
+    with _render_slot():
+        started = monotonic()
+        seconds = (
+            120 if pixels and pixels[0] * pixels[1] > STANDARD_PRINT_PIXELS else 30
+        )
+        deadline = started + min(seconds, config.limits.max_instance_seconds)
+        if layout.outline != "none":
+            svg = _render(svg, layout.outline, config, min(deadline, started + 30))
+        return _render(svg, layout, config, deadline, pixels)
