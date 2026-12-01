@@ -38,6 +38,8 @@ npm --prefix frontend run dev
 
 Open [the local landing page](http://127.0.0.1:3000) and choose **Acessar a mesa** (override ports with `DEV_PORT`, `NEXT_PORT`, or `API_PORT`).
 
+To use the Neon development database locally, run `npm --prefix frontend run dev:neon`. The launcher reads `DATABASE_URL` from the repository root’s ignored `.env.local`. On another machine, link the Vercel project and run `vercel env pull .env.local --environment development` from the root first. The standard `dev` command uses in-memory storage.
+
 To build and serve the static export directly from FastAPI:
 
 ```sh
@@ -50,4 +52,4 @@ Open [the local editor](http://127.0.0.1:8765/mesa). Upload a PDF or image, sele
 
 ## Host the private editor
 
-The [hosting guide](docs/hosting.md) covers the Docker image, HTTPS configuration, and the personal access key.
+Deploy the static Next.js frontend and FastAPI together on Vercel from the repository root. The [Vercel hosting guide](docs/hosting.md#deploy-the-frontend-and-fastapi-to-vercel) covers PostgreSQL, environment variables, background processing, and deployment verification. The same guide includes the single-container Docker setup.

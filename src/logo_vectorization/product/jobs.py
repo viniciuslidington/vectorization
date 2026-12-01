@@ -1,94 +1,34 @@
-"""Local job lifecycle, selection snapshots and approved artifact delivery."""
+"""In-memory job queue for the local editor."""
 
-import json
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from io import BytesIO
-from re import fullmatch
 from threading import RLock
 from time import monotonic
 from uuid import UUID, uuid4
-from zipfile import ZIP_DEFLATED, ZipFile
 
-from ..core import (
-    Config,
-    ErrorCode,
-    InstanceOutcome,
-    Issue,
-    ProcessingStatus,
-    Scope,
-    Stage,
-    StageError,
-    digest_bytes,
+from ..core import Config, ErrorCode, Scope
+from .contracts import JobStatus, JobView
+from .job_model import (
+    ACTIVE_STATUSES,
+    DELIVERABLE_STATUSES,
+    MAX_ACTIVE_JOBS,
+    MAX_JOBS,
+    MAX_JOBS_PER_WORKSPACE,
+    JobRecord,
+    bundle_bytes,
+    enabled_region_count,
+    job_issue,
+    run_region,
+    validate_idempotency_key,
 )
-from .contracts import JobStatus, JobView, RegionResult, Selection
-from .selected import ProcessedRegion, process_region
-from .state import ApiError, Inspected, Registry
-
-_ACTIVE = {JobStatus.QUEUED, JobStatus.RUNNING}
-_DELIVERABLE = {JobStatus.COMPLETED, JobStatus.PARTIAL}
-_MAX_JOBS = 8
-_MAX_ACTIVE = 4
-_MAX_ENABLED = 64
-_MAX_OUTPUT_BYTES = 32 * 1024**2
-
-
-def _missing() -> ApiError:
-    return ApiError(404, "NOT_FOUND", "Resource not found.")
-
-
-def _failure(
-    code: ErrorCode, identifier: str, *, scope: Scope = Scope.INSTANCE
-) -> Issue:
-    return Issue.create(code, scope, Stage.PIPELINE, identifier)
-
-
-@dataclass
-class _Job:
-    id: UUID
-    key: str
-    document_id: UUID
-    selection: Selection
-    source_sha256: str
-    idempotency: str
-    inspected: Inspected | None
-    total: int
-    status: JobStatus = JobStatus.QUEUED
-    regions: list[RegionResult] = field(default_factory=list)
-    assets: dict[UUID, bytes] = field(default_factory=dict)
-    output_bytes: int = 0
-    issue: Issue | None = None
-
-    def view(self) -> JobView:
-        base = f"/v1/jobs/{self.id}"
-        deliverable = self.status in _DELIVERABLE
-        return JobView(
-            id=self.id,
-            document_id=self.document_id,
-            selection_revision=self.selection.revision,
-            status=self.status,
-            total=self.total,
-            finished=len(self.regions),
-            issue=self.issue,
-            regions=tuple(
-                result.model_copy(
-                    update={"asset_url": f"{base}/assets/{result.region_id}"}
-                )
-                if deliverable and result.region_id in self.assets
-                else result
-                for result in self.regions
-            ),
-            bundle_url=f"{base}/bundle" if deliverable else None,
-            pdf_url=f"{base}/pdf" if deliverable and self.assets else None,
-        )
+from .state import ApiError, Registry, _missing
 
 
 class Jobs:
     def __init__(self, registry: Registry, config: Config) -> None:
         self._registry = registry
         self._config = config
-        self._jobs: dict[UUID, _Job] = {}
+        self._jobs: dict[UUID, JobRecord] = {}
         self._queue: deque[UUID] = deque()
         self._draining = False
         self._busy = False
@@ -117,12 +57,7 @@ class Jobs:
     def start(
         self, key: str, document_id: UUID, revision: int, idempotency: str
     ) -> JobView:
-        if not fullmatch(r"[A-Za-z0-9_-]{1,128}", idempotency):
-            raise ApiError(
-                422,
-                "INVALID_IDEMPOTENCY_KEY",
-                "A valid Idempotency-Key header is required.",
-            )
+        validate_idempotency_key(idempotency)
         with self._lock:
             self.purge()
             if not self._registry.owns_document(key, document_id):
@@ -134,26 +69,17 @@ class Jobs:
                     idempotency,
                 ):
                     continue
-                if revision != current.selection.revision:
-                    raise ApiError(
-                        409,
-                        "IDEMPOTENCY_CONFLICT",
-                        "This key belongs to a different request.",
-                    )
-                return current.view()
+                return current.retry(revision)
             if (
-                len(self._queue) + self._busy >= _MAX_ACTIVE
-                or len(self._jobs) >= _MAX_JOBS
-                or sum(job.key == key for job in self._jobs.values()) >= 3
+                len(self._queue) + self._busy >= MAX_ACTIVE_JOBS
+                or len(self._jobs) >= MAX_JOBS
+                or sum(job.key == key for job in self._jobs.values())
+                >= MAX_JOBS_PER_WORKSPACE
             ):
                 raise ApiError(429, "CAPACITY", "Job capacity reached.")
             inspected, selection = self._registry.capture(key, document_id, revision)
-            total = sum(region.enabled for region in selection.regions)
-            if not 1 <= total <= _MAX_ENABLED:
-                raise ApiError(
-                    422, "INVALID_SELECTION", "Enable between 1 and 64 regions."
-                )
-            job = _Job(
+            total = enabled_region_count(selection)
+            job = JobRecord(
                 uuid4(),
                 key,
                 document_id,
@@ -177,7 +103,7 @@ class Jobs:
                 self._draining = True
             return job.view()
 
-    def _owned(self, key: str, identifier: UUID) -> _Job:
+    def _owned(self, key: str, identifier: UUID) -> JobRecord:
         job = self._jobs.get(identifier)
         if (
             job is None
@@ -194,7 +120,7 @@ class Jobs:
     def cancel(self, key: str, identifier: UUID) -> JobView:
         with self._lock:
             job = self._owned(key, identifier)
-            if job.status in _ACTIVE:
+            if job.status in ACTIVE_STATUSES:
                 self._remove_from_queue(identifier)
                 job.status = JobStatus.CANCELLED
                 job.inspected = None
@@ -211,46 +137,21 @@ class Jobs:
     def asset(self, key: str, identifier: UUID, region_id: UUID) -> bytes:
         with self._lock:
             job = self._owned(key, identifier)
-            if job.status not in _DELIVERABLE or region_id not in job.assets:
+            if job.status not in DELIVERABLE_STATUSES or region_id not in job.assets:
                 raise _missing()
             return job.assets[region_id]
 
     def bundle(self, key: str, identifier: UUID) -> bytes:
         with self._lock:
             job = self._owned(key, identifier)
-            if job.status not in _DELIVERABLE:
+            if job.status not in DELIVERABLE_STATUSES:
                 raise _missing()
-            assets = {
-                f"logo-{region}.svg": payload for region, payload in job.assets.items()
-            }
-            manifest = {
-                "schema_version": 1,
-                "job": job.view().model_dump(mode="json"),
-                "source_sha256": job.source_sha256,
-                "config_digest": self._config.digest,
-                "selection": job.selection.model_dump(mode="json"),
-                "assets": [
-                    {
-                        "file": name,
-                        "sha256": digest_bytes(payload),
-                        "size_bytes": len(payload),
-                    }
-                    for name, payload in assets.items()
-                ],
-            }
-        output = BytesIO()
-        with ZipFile(output, "w", ZIP_DEFLATED) as archive:
-            archive.writestr(
-                "manifest.json", json.dumps(manifest, ensure_ascii=True, sort_keys=True)
-            )
-            for filename, payload in assets.items():
-                archive.writestr(filename, payload)
-        return output.getvalue()
+            return bundle_bytes(job, self._config)
 
     def pdf_assets(self, key: str, identifier: UUID) -> tuple[bytes, ...]:
         with self._lock:
             job = self._owned(key, identifier)
-            if job.status not in _DELIVERABLE or not job.assets:
+            if job.status not in DELIVERABLE_STATUSES or not job.assets:
                 raise _missing()
             return tuple(
                 job.assets[result.region_id]
@@ -258,7 +159,7 @@ class Jobs:
                 if result.region_id in job.assets
             )
 
-    def _running(self, identifier: UUID) -> _Job | None:
+    def _running(self, identifier: UUID) -> JobRecord | None:
         job = self._jobs.get(identifier)
         if job is None or job.status != JobStatus.RUNNING:
             return None
@@ -302,77 +203,18 @@ class Jobs:
                 with self._lock:
                     if self._running(identifier) is None:
                         return
-                try:
-                    if monotonic() >= deadline:
-                        raise StageError(
-                            _failure(ErrorCode.TIMEOUT, f"region:{region.id}")
-                        )
-                    processed = process_region(
-                        inspected, selection, region, self._config, deadline
-                    )
-                except Exception as error:
-                    code = (
-                        error.issue.code
-                        if isinstance(error, StageError)
-                        else ErrorCode.INTERNAL_ERROR
-                    )
-                    synthetic = f"region:{region.id}"
-                    processed = ProcessedRegion(
-                        InstanceOutcome(
-                            logo_id=synthetic,
-                            status=ProcessingStatus.FAILED,
-                            issues=(_failure(code, synthetic),),
-                        )
-                    )
+                processed = run_region(
+                    inspected, selection, region, self._config, deadline
+                )
                 with self._lock:
                     current = self._running(identifier)
                     if current is None:
                         return
-                    outcome, svg = processed.outcome, processed.svg
-                    if outcome.status == ProcessingStatus.APPROVED and svg is None:
-                        outcome = outcome.model_copy(
-                            update={
-                                "status": ProcessingStatus.FAILED,
-                                "issues": (
-                                    *outcome.issues,
-                                    _failure(ErrorCode.INTERNAL_ERROR, outcome.logo_id),
-                                ),
-                            }
-                        )
-                    if outcome.status == ProcessingStatus.APPROVED and svg is not None:
-                        if current.output_bytes + len(svg) <= _MAX_OUTPUT_BYTES:
-                            current.assets[region.id] = svg
-                            current.output_bytes += len(svg)
-                        else:
-                            outcome = outcome.model_copy(
-                                update={
-                                    "status": ProcessingStatus.FAILED,
-                                    "issues": (
-                                        *outcome.issues,
-                                        _failure(
-                                            ErrorCode.LIMIT_EXCEEDED, outcome.logo_id
-                                        ),
-                                    ),
-                                }
-                            )
-                    current.regions.append(
-                        RegionResult(
-                            region_id=region.id,
-                            outcome=outcome,
-                            effective_config_digest=processed.config_digest,
-                        )
-                    )
+                    current.record(region.id, processed)
             with self._lock:
                 current = self._running(identifier)
                 if current is not None:
-                    approved = len(current.assets)
-                    current.status = (
-                        JobStatus.COMPLETED
-                        if approved == current.total
-                        else JobStatus.PARTIAL
-                        if approved
-                        else JobStatus.FAILED
-                    )
+                    current.finish()
         except Exception:
             with self._lock:
                 current = self._running(identifier)
@@ -380,6 +222,6 @@ class Jobs:
                     current.status = (
                         JobStatus.PARTIAL if current.assets else JobStatus.FAILED
                     )
-                    current.issue = _failure(
+                    current.issue = job_issue(
                         ErrorCode.INTERNAL_ERROR, str(identifier), scope=Scope.DOCUMENT
                     )

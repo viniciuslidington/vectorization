@@ -16,3 +16,5 @@ dist/
 /frontend/playwright-report/
 /frontend/next-env.d.ts
 /frontend/*.tsbuildinfo
+.vercel/
+.env*

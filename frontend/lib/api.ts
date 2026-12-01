@@ -128,3 +128,30 @@ export function body(data: unknown, method: "POST" | "PUT"): RequestInit {
 export function isActive(status?: JobStatus) {
   return status === "queued" || status === "running";
 }
+
+export const vercelEnvironment = process.env.NEXT_PUBLIC_VECTORIZATION_ENV;
+
+export async function uploadDocument(file: File, token: string): Promise<DocumentView> {
+  const partBytes = 4 * 1024 * 1024;
+  const headers = { "Content-Type": "application/octet-stream" };
+  if (!vercelEnvironment || file.size <= partBytes) {
+    return json<DocumentView>("/v1/documents", token, { method: "POST", headers, body: file });
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new ApiError(413, "LIMIT_EXCEEDED", "Escolha um arquivo de até 25 MiB.");
+  }
+  const { id } = await json<{ id: string }>("/v1/uploads", token, { method: "POST" });
+  const path = `/v1/uploads/${id}`;
+  const parts = Math.ceil(file.size / partBytes);
+  try {
+    for (let index = 0; index < parts; index++) {
+      await request(`${path}/parts/${index}`, token, {
+        method: "PUT", headers, body: file.slice(index * partBytes, (index + 1) * partBytes),
+      });
+    }
+    return await json<DocumentView>(`${path}/complete?parts=${parts}`, token, { method: "POST" });
+  } catch (error) {
+    await request(path, token, { method: "DELETE" }).catch(() => {});
+    throw error;
+  }
+}

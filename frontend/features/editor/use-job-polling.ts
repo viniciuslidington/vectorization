@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { isActive, json, requestErrorMessage } from "../../lib/api";
+import { isActive, json, requestErrorMessage, vercelEnvironment } from "../../lib/api";
 import type { Job } from "../../lib/api";
 
 const POLL_INTERVAL_MS = 400;
@@ -20,7 +20,10 @@ export function useJobPolling(
 
     async function poll() {
       try {
-        const next = await json<Job>(`/v1/jobs/${jobId}`, token ?? undefined, { signal: controller.signal });
+        const advance = vercelEnvironment && vercelEnvironment !== "production";
+        const next = await json<Job>(`/v1/jobs/${jobId}${advance ? "/advance" : ""}`, token ?? undefined, {
+          method: advance ? "POST" : "GET", signal: controller.signal,
+        });
         if (controller.signal.aborted) return;
         setJob((current) => {
           if (current?.id !== next.id || !isActive(current.status) || current.finished > next.finished) {

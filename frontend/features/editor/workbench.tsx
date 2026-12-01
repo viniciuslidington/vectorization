@@ -5,7 +5,7 @@ import Alert from "@mui/material/Alert";
 import { ArrowLeftIcon, PlayIcon, StackIcon, FileXIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, body, isActive, json, outlinedAsset, outlineSuffix, request, requestErrorMessage } from "../../lib/api";
+import { ApiError, body, isActive, json, outlinedAsset, outlineSuffix, request, requestErrorMessage, uploadDocument } from "../../lib/api";
 import type { DocumentView, Job, OutlineStyle, PrintLayout, Result, Selection } from "../../lib/api";
 import { rasterizePng, saveDownload } from "./export/download";
 import type { ImageSize } from "./export/download";
@@ -194,9 +194,7 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
       try {
         const access = token ?? (await json<{ token: string }>("/v1/workspaces", undefined, { method: "POST" })).token;
         setToken(access);
-        const next = await json<DocumentView>("/v1/documents", access, {
-          method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
-        });
+        const next = await uploadDocument(file, access);
         setDocument(next);
         setFilename(file.name);
         regions.loadSelection(next);

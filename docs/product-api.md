@@ -24,6 +24,12 @@ uv run --locked --all-extras logo-vectorize-api --port 8765 --ttl-seconds 3600
 
 The service publishes its request and response schemas at `/openapi.json`. Requests from a browser use the same origin. The launcher caps active connections, and the registry bounds concurrent uploads, documents and resident artifact bytes. Authentication and ordinary resource errors carry the application envelope. Server-level host and connection rejections occur before the routed operation. [FastAPI request streaming](https://fastapi.tiangolo.com/reference/request/) · [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/)
 
+## Backend modules
+
+The [application factory](../src/logo_vectorization/product/api.py) selects the storage backend and registers the FastAPI routers. Add endpoints to the matching module in [http/](../src/logo_vectorization/product/http/): access and sessions, documents, jobs, or exports. Document inspection lives in [inspection.py](../src/logo_vectorization/product/inspection.py).
+
+Both queue implementations use [job_model.py](../src/logo_vectorization/product/job_model.py) for submission rules, region processing, and result publication. The [in-memory queue](../src/logo_vectorization/product/jobs.py) schedules local jobs. The [database package](../src/logo_vectorization/product/database/) contains the PostgreSQL adapters for workspaces, documents, sessions, and jobs. The [worker](../src/logo_vectorization/product/worker.py) advances database-backed jobs independently of HTTP requests.
+
 ## Browser editor
 
 From the repository root, use Node.js 24+, npm and uv.

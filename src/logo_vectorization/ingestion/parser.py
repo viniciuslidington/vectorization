@@ -1,6 +1,6 @@
 """Public M01 adapter and a small store for local workflows and tests."""
 
-from collections.abc import Mapping
+from collections.abc import ItemsView, Iterable, Mapping
 from pathlib import Path
 from subprocess import DEVNULL, TimeoutExpired, run
 from tempfile import TemporaryDirectory, TemporaryFile
@@ -46,6 +46,16 @@ class MemoryArtifactStore:
         self._data: dict[str, bytes] = {}
         self._resident_bytes = 0
         self._max_resident_bytes = max_resident_bytes
+
+    def items(self) -> ItemsView[str, bytes]:
+        return self._data.items()
+
+    @classmethod
+    def from_items(cls, items: Iterable[tuple[str, bytes]]) -> "MemoryArtifactStore":
+        store = cls()
+        store._data = dict(items)
+        store._resident_bytes = sum(map(len, store._data.values()))
+        return store
 
     def add_source(self, data: bytes, *, config: Config) -> SourceInput:
         if len(data) > config.limits.max_input_bytes:

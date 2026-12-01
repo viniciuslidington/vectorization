@@ -1,0 +1,35 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "frontend",
+      "framework": "nextjs",
+      "buildCommand": "NEXT_PUBLIC_VECTORIZATION_ENV=${VERCEL_ENV:-preview} npm run build",
+      "cleanUrls": true,
+      "headers": [
+        {
+          "source": "/(.*)",
+          "headers": [
+            { "key": "X-Content-Type-Options", "value": "nosniff" },
+            { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" }
+          ]
+        }
+      ]
+    },
+    "api": { "root": ".", "runtime": "container", "entrypoint": "Dockerfile.api" }
+  },
+  "rewrites": [
+    { "source": "/v1/(.*)", "destination": { "service": "api" } },
+    { "source": "/healthz", "destination": { "service": "api" } },
+    { "source": "/openapi.json", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ],
+  "daemons": {
+    "vectorizer": {
+      "root": ".",
+      "entrypoint": "Dockerfile.api",
+      "command": ["/app/.venv/bin/python", "-m", "logo_vectorization.product.worker"],
+      "instances": { "iad1": 1 }
+    }
+  }
+}

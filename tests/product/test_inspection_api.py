@@ -274,12 +274,12 @@ def test_app03_openapi_describes_bounded_selection_and_custom_validation_errors(
 
 
 def test_sec03_unexpected_adapter_errors_return_only_public_diagnostics(monkeypatch):
-    from logo_vectorization.product import api
+    from logo_vectorization.product import inspection
 
     def fail(*args):
         raise RuntimeError("private source contents")
 
-    monkeypatch.setattr(api, "_inspect", fail)
+    monkeypatch.setattr(inspection, "inspect_document", fail)
     with TestClient(create_app(), base_url="http://localhost") as client:
         response = upload(client, workspace(client), b"input")
         assert response.status_code == 500
@@ -457,17 +457,17 @@ def test_app02_bisected_native_paint_requires_review_and_preserves_other_region(
 def test_app04_cancellation_and_snapshot_have_independent_lifecycle(monkeypatch):
     from threading import Event
 
-    from logo_vectorization.product import jobs
+    from logo_vectorization.product import job_model
 
     entered, release = Event(), Event()
-    original = jobs.process_region
+    original = job_model.process_region
 
     def paused(*args):
         entered.set()
         assert release.wait(15)
         return original(*args)
 
-    monkeypatch.setattr(jobs, "process_region", paused)
+    monkeypatch.setattr(job_model, "process_region", paused)
     with TestClient(create_app(), base_url="http://localhost") as client:
         auth = workspace(client)
         document = upload(client, auth, four_logos()).json()
@@ -530,17 +530,17 @@ def test_app04_removing_a_queued_job_frees_capacity_while_a_worker_is_running(
 ):
     from threading import Event
 
-    from logo_vectorization.product import jobs
+    from logo_vectorization.product import job_model
 
     entered, release = Event(), Event()
-    original = jobs.process_region
+    original = job_model.process_region
 
     def pause(*args):
         entered.set()
         assert release.wait(20)
         return original(*args)
 
-    monkeypatch.setattr(jobs, "process_region", pause)
+    monkeypatch.setattr(job_model, "process_region", pause)
     with TestClient(create_app(), base_url="http://localhost") as client:
         a, b = workspace(client), workspace(client)
         first, second = (

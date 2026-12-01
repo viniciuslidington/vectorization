@@ -1,5 +1,30 @@
 # Host the private editor
 
+## Deploy the frontend and FastAPI to Vercel
+
+Import the repository into **one Vercel project** with the repository root (`.`) as the Root Directory. The checked-in `vercel.json` builds the static Next.js editor from `frontend/` and runs FastAPI from `Dockerfile.api`. The browser uses one HTTPS origin. Vercel routes `/v1/*`, `/healthz`, and `/openapi.json` to Python. [Vercel Services (Beta)](https://vercel.com/docs/services) · [Container runtime](https://vercel.com/docs/functions/runtimes/container)
+
+1. The Vercel project `viniciuslidingtons-projects/vectorization` uses the Neon resource `vectorization-db` in `iad1`. Production receives the managed pooled connection to `neondb`. Development and Preview have environment-specific `DATABASE_URL` values for `vectorization_development` and `vectorization_preview` with separate PostgreSQL login roles. Preview deployments share the preview database. The API and worker initialize the eight `vec_*` tables at startup. [Manage the Neon resource](https://vercel.com/d/dashboard/integrations/neon/icfg_BmAWzBADrsVVBBdiyntJTwSm/resources/store_o8E0HIsDANYEXTro)
+2. Configure the following environment variables **before deploying**. Enter secrets in Vercel Project Settings.
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | PostgreSQL connection string for this environment, with TLS enabled for a remote database. |
+   | `VECTORIZATION_ACCESS_KEY` | Private editor key. Generate it with `openssl rand -hex 32` and use separate keys for Production and Preview. |
+   | `VECTORIZATION_PUBLIC_ORIGIN` | Exact public HTTPS origin, e.g. `https://logos.example.com`. Set it for Production. Preview can use the deployment-specific `https://$VERCEL_URL` automatically when system environment variables are enabled. Open the exact configured origin. |
+   | `PORT` | `8080`, the port exposed by the non-root API container. |
+
+3. Deploy from the root using the Vercel Git integration or `vercel deploy` for a preview. In production, Vercel runs one Python daemon in `iad1` to consume PostgreSQL jobs. Place the API and database near the worker, or adjust the worker region in `vercel.json`. The daemon consumes provisioned memory while idle. Vercel currently runs daemons only in Production. In Preview the open editor processes one region per authenticated `POST /v1/jobs/{id}/advance`. API clients testing a preview can call that endpoint until the job reaches a terminal state. [Vercel Daemons (Beta)](https://vercel.com/docs/daemons)
+4. On the deployment URL, check `GET /healthz`, open `/mesa`, sign in, upload a PDF, process a region and download its SVG. The Linux runtime must support Landlock ABI 3 and seccomp for both the API and the worker. Each checks isolation at startup. In Production, also check the daemon logs and that a queued job completes. A successful image build alone cannot establish those runtime capabilities.
+
+The local Docker smoke test passed on native Linux ARM64. The AMD64 image built successfully on Apple Silicon, but the emulated process could not load its seccomp filter. Use the deployment smoke test above to verify the target kernel.
+
+Workspaces expire after one hour. Removing a workspace deletes its documents, intermediate uploads, jobs and results from the live database. Browser login sessions last eight hours. Provider backups follow the database provider’s retention settings.
+
+The editor sends files larger than 4 MiB in parts and accepts up to 25 MiB per document. Large exports use streamed HTTP responses. Each individual inspection, preview processing step or export is subject to the configured Function duration. [Vercel Functions limits](https://vercel.com/docs/functions/limitations)
+
+## Host on a single Docker instance
+
 Use the root Dockerfile to run the static Next.js editor and the FastAPI API in one Linux container. Configure one service instance and one worker. Login sessions, uploaded documents, and processing jobs live in memory. Restarting the service clears them. Download any results you want to keep.
 
 ## Configure the service

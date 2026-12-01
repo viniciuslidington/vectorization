@@ -94,6 +94,74 @@ class StoredDocument:
     inspected: Inspected
     selection: Selection
 
+    @classmethod
+    def create(
+        cls, inspected: Inspected, identifier: UUID | None = None
+    ) -> "StoredDocument":
+        identifier = identifier or uuid4()
+        regions = tuple(
+            _region(
+                identifier,
+                RegionDraft(
+                    page_index=page.index,
+                    bbox=logo.bbox,
+                    origin_ids=(logo.id,),
+                    enabled=logo.status == InstanceStatus.DETECTED,
+                    background=BackgroundPolicy.PRESERVE,
+                ),
+            )
+            for page, detection in zip(
+                inspected.document.pages, inspected.detections, strict=True
+            )
+            for logo in detection.instances
+        )
+        if len(regions) > 256:
+            raise ApiError(
+                413,
+                "LIMIT_EXCEEDED",
+                "Document has too many candidates for local editing.",
+            )
+        return cls(identifier, inspected, Selection(revision=0, regions=regions))
+
+    def edit(self, actor: UUID, request: SelectionWrite) -> Selection:
+        if self.selection.revision != request.expected_revision:
+            raise ApiError(
+                409, "REVISION_CONFLICT", "The selection revision has changed."
+            )
+        origins = {
+            logo.id: (page.index, logo.bbox)
+            for page, detection in zip(
+                self.inspected.document.pages,
+                self.inspected.detections,
+                strict=True,
+            )
+            for logo in detection.instances
+        }
+        regions = []
+        seen = set()
+        for draft in request.regions:
+            if len(set(draft.origin_ids)) != len(draft.origin_ids):
+                raise _invalid_selection()
+            for origin_id in draft.origin_ids:
+                origin = origins.get(origin_id)
+                if (
+                    origin is None
+                    or origin[0] != draft.page_index
+                    or not _intersects(origin[1], draft.bbox)
+                ):
+                    raise _invalid_selection()
+            candidate = _region(self.id, draft)
+            if candidate.id in seen:
+                raise _invalid_selection()
+            seen.add(candidate.id)
+            regions.append(candidate)
+        self.selection = Selection(
+            revision=request.expected_revision + 1,
+            actor=actor,
+            regions=tuple(regions),
+        )
+        return self.selection
+
     def view(self) -> DocumentView:
         pages = []
         for page, detection in zip(
@@ -238,34 +306,9 @@ class Registry:
     def add(self, key: str, inspected: Inspected) -> DocumentView:
         with self._lock:
             workspace = self._lookup(key)
-            identifier = uuid4()
-            regions = tuple(
-                _region(
-                    identifier,
-                    RegionDraft(
-                        page_index=page.index,
-                        bbox=logo.bbox,
-                        origin_ids=(logo.id,),
-                        enabled=logo.status == InstanceStatus.DETECTED,
-                        background=BackgroundPolicy.PRESERVE,
-                    ),
-                )
-                for page, detection in zip(
-                    inspected.document.pages, inspected.detections, strict=True
-                )
-                for logo in detection.instances
-            )
-            if len(regions) > 256:
-                raise ApiError(
-                    413,
-                    "LIMIT_EXCEEDED",
-                    "Document has too many candidates for local editing.",
-                )
-            stored = StoredDocument(
-                identifier, inspected, Selection(revision=0, regions=regions)
-            )
+            stored = StoredDocument.create(inspected)
             view = stored.view()
-            workspace.documents[identifier] = stored
+            workspace.documents[stored.id] = stored
             return view
 
     def _document(self, key: str, identifier: UUID) -> StoredDocument:
@@ -296,43 +339,7 @@ class Registry:
     def edit(self, key: str, identifier: UUID, request: SelectionWrite) -> Selection:
         with self._lock:
             document = self._document(key, identifier)
-            if document.selection.revision != request.expected_revision:
-                raise ApiError(
-                    409, "REVISION_CONFLICT", "The selection revision has changed."
-                )
-            origins = {
-                logo.id: (page.index, logo.bbox)
-                for page, detection in zip(
-                    document.inspected.document.pages,
-                    document.inspected.detections,
-                    strict=True,
-                )
-                for logo in detection.instances
-            }
-            regions = []
-            seen = set()
-            for draft in request.regions:
-                if len(set(draft.origin_ids)) != len(draft.origin_ids):
-                    raise _invalid_selection()
-                for origin_id in draft.origin_ids:
-                    origin = origins.get(origin_id)
-                    if (
-                        origin is None
-                        or origin[0] != draft.page_index
-                        or not _intersects(origin[1], draft.bbox)
-                    ):
-                        raise _invalid_selection()
-                candidate = _region(identifier, draft)
-                if candidate.id in seen:
-                    raise _invalid_selection()
-                seen.add(candidate.id)
-                regions.append(candidate)
-            document.selection = Selection(
-                revision=request.expected_revision + 1,
-                actor=self._lookup(key).id,
-                regions=tuple(regions),
-            )
-            return document.selection
+            return document.edit(self._lookup(key).id, request)
 
     def capture(
         self, key: str, identifier: UUID, revision: int

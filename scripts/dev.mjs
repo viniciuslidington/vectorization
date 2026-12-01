@@ -5,9 +5,11 @@
  */
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
+import { parseEnv } from "node:util";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const frontendDir = path.join(repoRoot, "frontend");
@@ -38,11 +40,33 @@ for (let i = 0; i < args.length; i += 1) {
     cliPort = args[i].slice("--port=".length);
   } else if (args[i] === "--help" || args[i] === "-h") {
     console.log(
-      "Usage: node scripts/dev.mjs [--port PORT]\n" +
+      "Usage: node scripts/dev.mjs [--neon] [--port PORT]\n" +
         "Env overrides: DEV_PORT (default 3000), NEXT_PORT (default 3001), API_PORT (default 8765)",
     );
     process.exit(0);
   }
+}
+
+const useNeon = args.includes("--neon");
+const apiEnv = { ...process.env };
+const webEnv = { ...process.env };
+if (useNeon) {
+  const envPath = path.join(repoRoot, ".env.local");
+  let databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    try {
+      databaseUrl = parseEnv(readFileSync(envPath, "utf8")).DATABASE_URL;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  if (!databaseUrl) {
+    console.error("Missing development DATABASE_URL. Run vercel env pull .env.local from the repository root.");
+    process.exit(1);
+  }
+  apiEnv.DATABASE_URL = databaseUrl;
+  delete webEnv.DATABASE_URL;
+  webEnv.NEXT_PUBLIC_VECTORIZATION_ENV = "development";
 }
 
 async function isPortFree(port) {
@@ -207,11 +231,11 @@ function shutdown(exitCode = 0) {
   }
 }
 
-function startProcess(label, command, commandArgs, cwd) {
+function startProcess(label, command, commandArgs, cwd, env) {
   const child = spawn(command, commandArgs, {
     cwd,
     stdio: "inherit",
-    env: process.env,
+    env,
   });
   children.push(child);
   child.on("error", (err) => {
@@ -258,7 +282,7 @@ server.listen(devPort, "127.0.0.1", () => {
       "--all-extras",
       "uvicorn",
       "--factory",
-      "logo_vectorization.product.api:create_app",
+      useNeon ? "logo_vectorization.product.api:create_development_app" : "logo_vectorization.product.api:create_app",
       "--reload",
       "--reload-dir",
       "src/logo_vectorization",
@@ -268,6 +292,7 @@ server.listen(devPort, "127.0.0.1", () => {
       String(apiPort),
     ],
     repoRoot,
+    apiEnv,
   );
 
   startProcess(
@@ -282,5 +307,6 @@ server.listen(devPort, "127.0.0.1", () => {
       String(nextPort),
     ],
     frontendDir,
+    webEnv,
   );
 });
