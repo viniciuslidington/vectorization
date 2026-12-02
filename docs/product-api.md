@@ -12,7 +12,9 @@ The M10 prototype uses an opaque bearer capability per workspace. Call `POST /v1
 | `PUT /v1/documents/{id}/selection` | Takes `expected_revision` and `regions`. An outdated revision returns 409. Successful changes increment the revision. |
 | `DELETE /v1/documents/{id}` | Removes the document and its selection from the workspace. |
 
-A selection region supplies `page_index`, a normalized `bbox`, a nonempty list of `origin_ids`, `enabled` and `background`. Adjustments change a box, splits use several boxes with the same origin, and merges name several origins. Each origin must be on the region's page and intersect the proposed box. Region IDs are stable for equal page, geometry and origin IDs. Background uses the core values `preserve`, `transparent` and `needs_review`. Original detections stay attached to the document. Edited selections record the actor workspace ID and revision. Initial selections enable confirmed candidates.
+A selection region supplies `page_index`, a normalized `bbox`, a nonempty list of `origin_ids`, `enabled` and `background`. Adjustments change a box, splits use several boxes with the same origin, and merges name several origins. Each origin must be on the region's page and intersect the proposed box. Region IDs are stable for equal page, geometry and origin IDs. Background uses the core values `preserve`, `transparent` and `needs_review`. Original detections stay attached to the document. Edited selections record the actor workspace ID and revision. Initial selections enable candidates with detection status `detected`.
+
+A region can set `confirmed` to acknowledge the suggested bounds of the sole ambiguous candidate on a raster page. The field defaults to false. Processing uses those bounds and still evaluates background handling and SVG quality. The original detection remains available for comparison.
 
 Failures use `{"error":{"code":"…","message":"…","issue":null}}` or carry a sanitized core issue in `issue`. Invalid or unsupported source bytes return 422, exhausted resource budgets return 413, and workspace or processing capacity returns 429. The view reports the detector's candidate counts.
 
@@ -53,6 +55,8 @@ When processing yields an approved logo, the editor opens a dedicated results sc
 **Os limites do logo precisam de revisão** indicates an unresolved boundary or a requested background removal the engine could not verify. Check that the crop includes the complete logo and excludes unrelated elements. For raster images with an incorporated background, try **Manter fundo** or use a PNG with existing transparency.
 
 Select a region and choose **Desenhar recorte** to mark it directly on the page preview. Drag from one corner to the opposite corner. The edited region is enabled for processing, and **Salvar seleção** or **Processar seleção** saves its bounds. The numeric boundary controls provide the same adjustment using the keyboard. For a raster page with a single region, **Usar imagem inteira** can select the full source image. The processing dialog distinguishes boundary review from quality review and shows relevant similarity or geometry measurements when they are available.
+
+If the only detected region on an image is in review and its suggested bounds contain the entire logo, choose **Confirmar recorte** to select it without changing its bounds.
 
 If the detector identifies a closed outer frame, the preview reports **Moldura externa detectada** and selects the framed content automatically. The tracing pipeline can clip approved artwork to the detected outer contour, preserving the frame and its interior. When the clipped output passes evaluation, the export panel reports **Recorte pela moldura aplicado**. The transparent corners are carried into the original-size SVG and the sized exports. **Solicitar transparência** on an opaque framed region requires a passing contour clip, and an ambiguous result stays in review.
 

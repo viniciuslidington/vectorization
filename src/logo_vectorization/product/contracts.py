@@ -64,6 +64,7 @@ class RegionDraft(ProductModel):
     origin_ids: Annotated[tuple[OriginID, ...], Field(min_length=1, max_length=64)]
     enabled: bool
     background: BackgroundPolicy
+    confirmed: bool = False
 
 
 class Region(RegionDraft):

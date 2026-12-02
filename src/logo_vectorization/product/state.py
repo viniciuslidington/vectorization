@@ -78,6 +78,7 @@ def _region(document_id: UUID, draft: RegionDraft) -> Region:
         origin_ids=origins,
         enabled=draft.enabled,
         background=draft.background,
+        confirmed=draft.confirmed,
     )
 
 
@@ -148,6 +149,17 @@ class StoredDocument:
                     origin is None
                     or origin[0] != draft.page_index
                     or not _intersects(origin[1], draft.bbox)
+                ):
+                    raise _invalid_selection()
+            if draft.confirmed:
+                page = self.inspected.document.pages[draft.page_index]
+                detected = self.inspected.detections[draft.page_index].instances
+                if (
+                    page.native_units != "pixel"
+                    or len(detected) != 1
+                    or draft.origin_ids != (detected[0].id,)
+                    or detected[0].status != InstanceStatus.NEEDS_REVIEW
+                    or draft.bbox != detected[0].bbox
                 ):
                     raise _invalid_selection()
             candidate = _region(self.id, draft)

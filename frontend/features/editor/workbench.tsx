@@ -76,6 +76,7 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
   const [error, setError] = useState("");
   const [modalError, setModalError] = useState("");
   const [modalMinimized, setModalMinimized] = useState(false);
+  const processButton = useRef<HTMLButtonElement>(null);
   const regions = useRegionSelection(document, token, setError);
   const { page, enabledCount, pendingChanges, tooManyRegions, saveSelection } = regions;
   const selectedOrigin = regions.selected?.origin_ids.length === 1
@@ -83,6 +84,10 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
     : undefined;
   const ambiguousWholeImage = selectedOrigin?.status === "needs_review"
     && selectedOrigin.bbox.every((value, index) => value === (index < 2 ? 0 : 1));
+  const canConfirmCrop = document?.source_format !== "pdf"
+    && regions.visible.length === 1 && page?.detection.instances.length === 1
+    && selectedOrigin?.status === "needs_review" && !regions.selected?.confirmed
+    && regions.selected?.bbox.every((value, index) => value === selectedOrigin.bbox[index]);
   const canUseWholeImage = document?.source_format !== "pdf"
     && regions.visible.length === 1 && !ambiguousWholeImage;
   const compared = snapshot?.regions.find((region) => region.id === picked?.region_id);
@@ -109,6 +114,7 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
   } else if (!job) {
     step = "edit";
     stepHint = enabledCount ? "Confira as regiões marcadas. Processar seleção salva os ajustes e inicia a vetorização."
+      : canConfirmCrop ? "Confirme o recorte se ele contém a logomarca inteira."
       : "Marque uma região ou desenhe um recorte na prévia para continuar.";
     if (!document.candidate_count) stepHint = "Nenhum logo foi detectado. Escolha outro arquivo.";
     if (tooManyRegions) stepHint = `Reduza a seleção a ${MAX_JOB_REGIONS} regiões para continuar.`;
@@ -366,7 +372,7 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
               clearDocument();
             })}><FileXIcon size={16} aria-hidden="true" /> Descartar arquivo</Button>
             <Button type="button" variant="outlined" disabled={busy || polling || !pendingChanges} onClick={() => void perform(async () => { await saveSelection(); })}>Salvar seleção</Button>
-            <Button type="button" variant="contained" disabled={busy || !!job || !enabledCount || tooManyRegions} onClick={start}><PlayIcon size={16} aria-hidden="true" /> Processar seleção</Button>
+            <Button ref={processButton} type="button" variant="contained" disabled={busy || !!job || !enabledCount || tooManyRegions} onClick={start}><PlayIcon size={16} aria-hidden="true" /> Processar seleção</Button>
           </div>
         </div>
         {page && <div className="workspace-grid">
@@ -380,6 +386,10 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
             <AdjustmentPanel region={regions.selected} number={regions.visible.findIndex((region) => region.id === regions.active) + 1}
               busy={busy || polling} adjust={regions.adjust} split={regions.split}
               values={regions.values} pendingBounds={regions.pendingBounds} editBound={regions.editBound}
+              confirmCrop={canConfirmCrop ? () => {
+                regions.confirmCrop();
+                requestAnimationFrame(() => processButton.current?.focus());
+              } : undefined}
               background={regions.changeBackground} useWholeImage={canUseWholeImage
                 ? () => regions.applyCrop([0, 0, 1, 1]) : undefined} />
           </div>

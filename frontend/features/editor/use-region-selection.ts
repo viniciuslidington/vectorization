@@ -100,7 +100,8 @@ export function useRegionSelection(document: DocumentView | null, token: string 
 
   function applyCrop(bbox: Box) {
     if (!selected || !validCrop(selected, bbox)) return false;
-    changeRegion(selected.id, { bbox, enabled: true });
+    const confirmed = selected.confirmed && bbox.every((value, index) => value === selected.bbox[index]);
+    changeRegion(selected.id, { bbox, enabled: true, confirmed });
     setDrafts((current) => {
       const next = { ...current };
       delete next[selected.id];
@@ -147,7 +148,8 @@ export function useRegionSelection(document: DocumentView | null, token: string 
       const bbox = checkedBounds(region);
       if (!bbox) return;
       const { page_index, origin_ids, enabled, background } = region;
-      draft.push({ page_index, bbox, origin_ids, enabled, background });
+      const confirmed = region.confirmed && bbox.every((value, index) => value === region.bbox[index]);
+      draft.push({ page_index, bbox, origin_ids, enabled, background, confirmed });
     }
     const next = await json<Selection>(`/v1/documents/${document.id}/selection`, token,
       body({ expected_revision: saved.revision, regions: draft }, "PUT"));
@@ -170,6 +172,7 @@ export function useRegionSelection(document: DocumentView | null, token: string 
     pendingBounds: Boolean(selected && drafts[selected.id]),
     loadSelection, saveSelection, choosePage, setActive, toggleMerge, editBound, adjust, split, merge,
     applyCrop,
+    confirmCrop: () => selected && changeRegion(selected.id, { confirmed: true, enabled: true }),
     enable: (id: string, enabled: boolean) => changeRegion(id, { enabled }),
     changeBackground: (background: Background) => selected && changeRegion(selected.id, { background }),
     changeAllBackgrounds: (background: Background) => change(regions.map((region) => ({ ...region, background }))),

@@ -646,6 +646,37 @@ test("records merge and split, exposes partial outcomes and protects assets", as
   await expect(results).toHaveCount(0);
 });
 
+test("confirms ambiguous raster bounds from the keyboard and exports the result", async ({ page }) => {
+  const image = execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
+import sys
+from PIL import Image, ImageDraw
+
+image = Image.new("RGB", (180, 160), "white")
+draw = ImageDraw.Draw(image)
+draw.line((0, 0, 179, 159), width=3, fill="black")
+draw.line((179, 0, 0, 159), width=3, fill="black")
+image.save(sys.stdout.buffer, format="PNG")
+`], { cwd: root });
+  await page.goto("/mesa");
+  const input = page.getByLabel("Escolher arquivo", { exact: true });
+  await expect(input).toBeEnabled();
+  await input.setInputFiles({
+    name: "logo-em-revisao.png", mimeType: "image/png", buffer: image,
+  });
+  const confirm = page.getByRole("button", { name: "Confirmar recorte" });
+  const process = page.getByRole("button", { name: "Processar seleção" });
+  await expect(confirm).toBeVisible();
+  await expect(process).toBeDisabled();
+  await confirm.press("Enter");
+  await expect(page.getByText("Traçado raster · Recorte confirmado")).toBeVisible();
+  await expect(process).toBeFocused();
+  await page.keyboard.press("Enter");
+  const result = page.getByRole("heading", { name: "Resultados da vetorização" });
+  await expect(result).toBeVisible({ timeout: 15_000 });
+  const svg = await download(page, "Baixar SVG");
+  expect(svg.suggestedFilename()).toMatch(/\.svg$/);
+});
+
 test("explains the boundary review for an opaque image and recovers with its background kept", async ({ page }) => {
   const image = execFileSync("uv", ["run", "--locked", "--all-extras", "python", "-c", `
 import sys

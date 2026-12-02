@@ -58,7 +58,12 @@ def _candidate(
     page: Page, region: Region, origins: tuple[LogoInstance, ...]
 ) -> tuple[LogoInstance, bool]:
     if len(origins) == 1 and region.bbox == origins[0].bbox:
-        return origins[0], False
+        origin = origins[0]
+        if region.confirmed:
+            return origin.model_copy(
+                update={"status": InstanceStatus.DETECTED, "issues": ()}
+            ), True
+        return origin, False
     identifier = f"{page.id}:manual:{region.id}"
     available = {
         key

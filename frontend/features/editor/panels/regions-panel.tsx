@@ -37,7 +37,8 @@ export function RegionsPanel({ pages, page, regions, active, checked, busy, merg
             <input type="checkbox" aria-label={`Processar região ${index + 1}`} checked={region.enabled}
               disabled={busy} onChange={(event) => enable(region.id, event.target.checked)} />
           </div>
-          <p className="caption-5">{region.origin_ids.length > 1 ? "Região unida" : routeText(route)} · {statusText(origin?.status ?? "needs_review")}</p>
+          <p className="caption-5">{region.confirmed ? "Traçado raster · Recorte confirmado"
+            : `${region.origin_ids.length > 1 ? "Região unida" : routeText(route)} · ${statusText(origin?.status ?? "needs_review")}`}</p>
           <label className="inline-control caption-4"><input type="checkbox" checked={checked.has(region.id)}
             disabled={busy} onChange={(event) => toggleMerge(region.id, event.target.checked)}
             aria-label={`Marcar região ${index + 1} para união`} /> Marcar para unir</label>

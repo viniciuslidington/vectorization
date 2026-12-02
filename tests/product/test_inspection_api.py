@@ -341,6 +341,50 @@ def await_job(client, auth, identifier):
     raise AssertionError("job did not complete in its test window")
 
 
+def test_confirming_the_only_raster_candidate_keeps_its_bounds_and_enables_processing():
+    from PIL import ImageDraw
+
+    image = Image.new("RGB", (180, 160), "white")
+    draw = ImageDraw.Draw(image)
+    draw.line((0, 0, 179, 159), width=3, fill="black")
+    draw.line((179, 0, 0, 159), width=3, fill="black")
+    png = BytesIO()
+    image.save(png, format="PNG")
+    with TestClient(create_app(), base_url="http://localhost") as client:
+        auth = workspace(client)
+        document = upload(client, auth, png.getvalue()).json()
+        (original,) = document["pages"][0]["detection"]["instances"]
+        (region,) = document["selection"]["regions"]
+        assert original["status"] == "needs_review"
+        assert not region["enabled"]
+        selection_url = f"/v1/documents/{document['id']}/selection"
+        confirmation = dict(draft(region), confirmed=True, enabled=True)
+        rejected = client.put(
+            selection_url,
+            json={
+                "expected_revision": 0,
+                "regions": [dict(confirmation, bbox=[0.1, 0.1, 0.9, 0.9])],
+            },
+            headers=auth,
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["error"]["code"] == "INVALID_SELECTION"
+        saved = client.put(
+            selection_url,
+            json={"expected_revision": 0, "regions": [confirmation]},
+            headers=auth,
+        )
+        assert saved.status_code == 200, saved.text
+        selection = saved.json()
+        assert selection["regions"] == [dict(region, confirmed=True, enabled=True)]
+        created = start_job(client, auth, document["id"], selection["revision"])
+        job = await_job(client, auth, created.json()["id"])
+        assert job["status"] == "completed", job
+        assert job["regions"][0]["asset_url"]
+        current = client.get(f"/v1/documents/{document['id']}", headers=auth).json()
+        assert current["pages"][0]["detection"]["instances"] == [original]
+
+
 def test_app02_adjusted_subset_produces_only_selected_approved_assets_and_bundle():
     import hashlib
     import json

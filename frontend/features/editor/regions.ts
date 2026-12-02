@@ -25,6 +25,7 @@ export function cutRegion(region: Region, page: PageView, direction: "horizontal
     ...region,
     id: crypto.randomUUID(),
     bbox,
+    confirmed: false,
     origin_ids: region.origin_ids.filter((id) => page.detection.instances.some(
       (origin) => origin.id === id && containsInk(bbox, origin.bbox),
     )),
@@ -39,6 +40,7 @@ export function mergeRegions(regions: Region[]): Region {
     ...first,
     id: crypto.randomUUID(),
     bbox,
+    confirmed: false,
     origin_ids: Array.from(new Set(regions.flatMap((region) => region.origin_ids))),
     enabled: regions.some((region) => region.enabled),
     background: regions.every((region) => region.background === first.background) ? first.background : "needs_review",

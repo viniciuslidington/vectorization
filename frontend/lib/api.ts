@@ -8,6 +8,7 @@ export type Region = {
   origin_ids: string[];
   enabled: boolean;
   background: Background;
+  confirmed?: boolean;
 };
 export type Selection = { revision: number; actor: string | null; regions: Region[] };
 export type PageView = {

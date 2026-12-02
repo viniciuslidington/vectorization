@@ -13,11 +13,12 @@ const backgroundHelp: Record<Background, string> = {
   needs_review: "Marca o fundo para revisão e impede a aprovação automática da região.",
 };
 
-export function AdjustmentPanel({ region, number, busy, values, pendingBounds, editBound, adjust, split, background, useWholeImage }: {
+export function AdjustmentPanel({ region, number, busy, values, pendingBounds, editBound, adjust, split, background, useWholeImage, confirmCrop }: {
   region?: Region; number: number; busy: boolean; values: string[]; pendingBounds: boolean;
   editBound: (index: number, value: string) => void; adjust: () => void;
   split: (direction: "horizontal" | "vertical") => void; background: (value: Background) => void;
   useWholeImage?: () => void;
+  confirmCrop?: () => void;
 }) {
   const backgroundHelpId = useId();
   return <Paper component="aside" className="panel adjust-panel" aria-label="Ajuste da região">
@@ -27,6 +28,7 @@ export function AdjustmentPanel({ region, number, busy, values, pendingBounds, e
       <form onSubmit={(event) => { event.preventDefault(); adjust(); }}>
         <fieldset className="crop-controls" disabled={busy}>
           <legend className="title-4">Limites do recorte</legend>
+          {confirmCrop && <Button type="button" variant="outlined" disabled={pendingBounds} onClick={confirmCrop}>Confirmar recorte</Button>}
           {useWholeImage && <Button type="button" variant="outlined" onClick={useWholeImage}>Usar imagem inteira</Button>}
           <p className="caption-5">Ajuste os limites em porcentagem da página.</p>
           <div className="coordinates">
