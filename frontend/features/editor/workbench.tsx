@@ -2,7 +2,7 @@
 
 import Button from "@mui/material/Button";
 import Alert from "@mui/material/Alert";
-import { ArrowLeftIcon, PlayIcon, StackIcon, FileXIcon } from "@phosphor-icons/react/ssr";
+import { ArrowLeftIcon, FileImageIcon, FilePdfIcon, FileXIcon, PlayIcon, StackIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, body, isActive, json, outlinedAsset, outlineSuffix, request, requestErrorMessage, uploadDocument } from "../../lib/api";
@@ -313,11 +313,13 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
     }, { reportError });
   }
 
-  return <>
+  const SourceIcon = document?.source_format === "pdf" ? FilePdfIcon : FileImageIcon;
+
+  return <div className="workbench">
     <a className="skip-link" href="#workspace">{showResults ? "Ir para os resultados" : "Ir para a mesa de trabalho"}</a>
     <header className="app-header">
       <div className="brand"><span className="brand-mark"><StackIcon size={24} aria-hidden="true" /></span>
-        <h1 className="title-3">{showResults ? "Resultados da vetorização" : "Mesa de vetorização"}</h1>
+        <h1 className="workbench-title">{showResults ? "Resultados da vetorização" : "Mesa de vetorização"}</h1>
       </div>
       <div className="button-group">
         {token && <Button variant="text" type="button" disabled={busy} onClick={() => void perform(async () => {
@@ -344,9 +346,14 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
       {error && <Alert className="workspace-error" severity="error" variant="outlined">{error}</Alert>}
       {!document ? <UploadPanel inputRef={fileInput} onChoose={upload} disabled={!ready || busy} busy={uploading} /> : !showResults ? <>
         <div className="document-bar">
-          <div className="document-meta"><h2 className="heading-5" ref={documentHeading} tabIndex={-1} title={filename}>{filename}</h2>
-            <p className="caption-2">{document.candidate_count} candidatas detectadas · {enabledCount} selecionadas{pendingChanges ? " · Ajustes por salvar" : ""}</p>
-            {tooManyRegions && <p className="limit-message caption-2" role="status">Selecione até {MAX_JOB_REGIONS} regiões por processamento.</p>}</div>
+          <div className="document-identity">
+            <span className="document-icon"><SourceIcon size={24} aria-hidden="true" /></span>
+            <div className="document-meta">
+              <h2 className="document-name" ref={documentHeading} tabIndex={-1} title={filename}>{filename}</h2>
+              <p className="caption-2">{document.candidate_count} candidatas detectadas · {enabledCount} selecionadas{pendingChanges ? " · Ajustes por salvar" : ""}</p>
+              {tooManyRegions && <p className="limit-message caption-2" role="status">Selecione até {MAX_JOB_REGIONS} regiões por processamento.</p>}
+            </div>
+          </div>
           <div className="button-group">
             {showResume && <Button type="button" variant="contained" ref={resumeDialog}
               onClick={() => setModalMinimized(false)}>Ver processamento</Button>}
@@ -365,14 +372,17 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
         {page && <div className="workspace-grid">
           <SourcePanel key={page.index} page={page} src={preview.url} error={preview.error} regions={regions.visible} active={regions.active}
             select={regions.setActive} original={original} setOriginal={setOriginal} busy={busy || polling} applyCrop={regions.applyCrop} />
-          <RegionsPanel pages={document.pages} page={page} regions={regions.visible} active={regions.active} checked={regions.marked} busy={busy || polling}
-            mergeBlocked={regions.mergeBlocked} choosePage={regions.choosePage} select={regions.setActive}
-            enable={regions.enable} toggleMerge={regions.toggleMerge} merge={regions.merge}
-            sharedBackground={regions.sharedBackground} changeAllBackgrounds={regions.changeAllBackgrounds} />
-          <AdjustmentPanel region={regions.selected} busy={busy || polling} adjust={regions.adjust} split={regions.split}
-            values={regions.values} pendingBounds={regions.pendingBounds} editBound={regions.editBound}
-            background={regions.changeBackground} useWholeImage={canUseWholeImage
-              ? () => regions.applyCrop([0, 0, 1, 1]) : undefined} />
+          <div className="workspace-inspector">
+            <RegionsPanel pages={document.pages} page={page} regions={regions.visible} active={regions.active} checked={regions.marked} busy={busy || polling}
+              mergeBlocked={regions.mergeBlocked} choosePage={regions.choosePage} select={regions.setActive}
+              enable={regions.enable} toggleMerge={regions.toggleMerge} merge={regions.merge}
+              sharedBackground={regions.sharedBackground} changeAllBackgrounds={regions.changeAllBackgrounds} />
+            <AdjustmentPanel region={regions.selected} number={regions.visible.findIndex((region) => region.id === regions.active) + 1}
+              busy={busy || polling} adjust={regions.adjust} split={regions.split}
+              values={regions.values} pendingBounds={regions.pendingBounds} editBound={regions.editBound}
+              background={regions.changeBackground} useWholeImage={canUseWholeImage
+                ? () => regions.applyCrop([0, 0, 1, 1]) : undefined} />
+          </div>
         </div>}
       </> : <>
         <Button type="button" variant="outlined" disabled={busy} onClick={() => {
@@ -402,5 +412,5 @@ export function Workbench({ accountAction }: { accountAction?: ReactNode }) {
           downloadPng={downloadPng} downloadPrint={downloadPrint} busy={busy} />}
       </>}
     </main>
-  </>;
+  </div>;
 }

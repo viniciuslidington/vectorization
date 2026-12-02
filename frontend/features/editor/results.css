@@ -2,11 +2,21 @@
 .asset-frame > .preview-placeholder + p { z-index: 1; padding: .5rem; background: var(--panel); color: var(--muted); border-radius: .25rem; }
 
 .results-panel { margin-top: .75rem; }
-.results-content, .comparison-content { padding: .75rem; }
+.results-content, .comparison-content { padding: 1rem; }
+.results-content { display: grid; gap: .75rem; }
 .results-content progress { display: block; width: 100%; height: .5rem; margin: .25rem 0 .75rem; accent-color: var(--accent); }
-.results-content ul { list-style: none; padding: 0; }
-.results-content li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: .5rem 0; gap: .5rem; border-bottom: 1px solid var(--line); }
-.results-content li:last-child { border-bottom: 0; }
+.results-layout { display: grid; gap: 1rem; align-items: start; }
+.results-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
+.result-row {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  min-width: 0; padding: .75rem; gap: .75rem; border: 1px solid var(--line); border-radius: .5rem;
+}
+.result-row[data-active="true"] { border-color: #ccb9ff; background: #faf7ff; }
+.result-state { display: flex; align-items: center; gap: .25rem; margin-top: .25rem; }
+.result-state[data-approved="true"] { color: #26634a; }
+.result-actions { min-width: 0; }
+.result-actions label { flex-wrap: wrap; }
+.results-layout > .print-export { background: #f8f5fd; }
 .result-outline-error { flex-basis: 100%; color: var(--danger); }
 .outline-preview-error { display: grid; justify-items: start; gap: .5rem; }
 .processing-dialog {
@@ -17,6 +27,7 @@
   border-radius: .75rem;
   color: inherit;
   background: var(--panel);
+  overscroll-behavior: contain;
 }
 .processing-dialog[open] { display: grid; gap: .75rem; }
 .processing-dialog::backdrop { background: rgb(32 33 39 / 55%); }
@@ -54,6 +65,7 @@
 .asset-frame.crop > img { object-fit: fill; }
 
 @media (min-width: 68rem) {
+  .results-layout[data-batch="true"] { grid-template-columns: minmax(0, 1fr) minmax(18rem, 23rem); }
   .comparison-content { grid-template-columns: minmax(0, 1fr) minmax(21rem, 27rem); align-items: start; }
 }
 

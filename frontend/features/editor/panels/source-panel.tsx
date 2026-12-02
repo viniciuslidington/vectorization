@@ -1,5 +1,6 @@
 import Paper from "@mui/material/Paper";
 import Button from "@mui/material/Button";
+import { ScissorsIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { Box, PageView, Region } from "../../../lib/api";
@@ -60,15 +61,15 @@ export function SourcePanel({ page, src, error, regions, active, select, origina
         {active && src && <Button variant="outlined" disabled={busy} onClick={() => {
           stopDrawing();
           if (!drawing) setDrawingFor(active);
-        }}>{drawing ? "Cancelar desenho" : "Desenhar recorte"}</Button>}
+        }}><ScissorsIcon size={16} aria-hidden="true" />{drawing ? "Cancelar desenho" : "Desenhar recorte"}</Button>}
         <label className="inline-control caption-1"><input type="checkbox" checked={original} onChange={(event) => setOriginal(event.target.checked)} /> Contornos originais</label>
       </div>
     </div>
-    <div className="canvas-space">
+    <div className="canvas-space" data-drawing={drawing}>
       {src ? <div className="artboard" style={{ maxWidth: `${36 * page.width / page.height}rem` }}>
         {/* The authenticated preview is already sized by the engine. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={`Prévia da página ${page.index + 1}`} />
+        <img src={src} alt={`Prévia da página ${page.index + 1}`} width={page.width} height={page.height} draggable={false} />
         {original && page.detection.instances.map((item) => <span className="original-box" key={item.id} style={boxStyle(item.bbox)} aria-hidden="true" />)}
         {regions.map((region, index) => <button type="button" className="region-box"
           key={region.id} data-enabled={region.enabled} data-active={region.id === active}
@@ -115,6 +116,7 @@ export function SourcePanel({ page, src, error, regions, active, select, origina
     {drawing && <p className="crop-hint caption-2" role={drawingError ? "alert" : "status"}>
       {drawingError || "Arraste de um canto ao outro para marcar a área. O recorte será selecionado para processar."}
     </p>}
-    <div className="canvas-foot caption-4"><span className="legend"><i /> Região de trabalho</span><span className="legend original"><i /> Detecção original</span></div>
+    <div className="canvas-foot caption-4"><span className="legend"><i aria-hidden="true" /> Região de trabalho</span>
+      {original && <span className="legend original"><i aria-hidden="true" /> Detecção original</span>}</div>
   </Paper>;
 }

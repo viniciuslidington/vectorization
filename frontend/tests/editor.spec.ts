@@ -52,6 +52,27 @@ async function download(page: Page, button: string): Promise<Download> {
   return event;
 }
 
+test("accepts a document dropped into the workbench", async ({ page }, testInfo) => {
+  await page.goto("/mesa");
+  await expect(page.getByLabel("Escolher arquivo", { exact: true })).toBeEnabled();
+  const upload = page.getByRole("region", { name: "Enviar documento" });
+  await page.screenshot({ path: testInfo.outputPath("mesa-envio.png"), fullPage: true });
+  const dropped = await page.evaluateHandle((bytes) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(bytes)], "quatro-logos.pdf", { type: "application/pdf" }));
+    return transfer;
+  }, Array.from(pdf));
+  const zone = upload.locator(".empty-card");
+  await zone.dispatchEvent("dragover", { dataTransfer: dropped });
+  await expect(zone).toHaveAttribute("data-dragging", "true");
+  await zone.dispatchEvent("drop", { dataTransfer: dropped });
+  await expect(page.getByRole("img", { name: "Prévia da página 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Selecionar região.*na prévia$/ })).toHaveCount(4);
+  await page.getByRole("button", { name: "Região 2", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Ajuste da região" })).toContainText("Região 2");
+  await page.screenshot({ path: testInfo.outputPath("mesa-ajustes.png"), fullPage: true });
+});
+
 test("applies the document background across pages and saves individual exceptions", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   const original = await openFixture(page, multipage);

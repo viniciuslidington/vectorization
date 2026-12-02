@@ -13,25 +13,26 @@ const backgroundHelp: Record<Background, string> = {
   needs_review: "Marca o fundo para revisão e impede a aprovação automática da região.",
 };
 
-export function AdjustmentPanel({ region, busy, values, pendingBounds, editBound, adjust, split, background, useWholeImage }: {
-  region?: Region; busy: boolean; values: string[]; pendingBounds: boolean;
+export function AdjustmentPanel({ region, number, busy, values, pendingBounds, editBound, adjust, split, background, useWholeImage }: {
+  region?: Region; number: number; busy: boolean; values: string[]; pendingBounds: boolean;
   editBound: (index: number, value: string) => void; adjust: () => void;
   split: (direction: "horizontal" | "vertical") => void; background: (value: Background) => void;
   useWholeImage?: () => void;
 }) {
   const backgroundHelpId = useId();
   return <Paper component="aside" className="panel adjust-panel" aria-label="Ajuste da região">
-    <div className="panel-head"><h2 className="title-3">Ajuste da região</h2><CornersInIcon aria-hidden="true" size={18} /></div>
+    <div className="panel-head"><h2 className="title-3">Ajuste da região</h2>
+      {region ? <span className="region-context caption-4">Região {number}</span> : <CornersInIcon aria-hidden="true" size={18} />}</div>
     {region ? <div className="adjust-content">
       <form onSubmit={(event) => { event.preventDefault(); adjust(); }}>
         <fieldset className="crop-controls" disabled={busy}>
-          <legend className="caption-4">Recorte na página original</legend>
-          {useWholeImage && <Button variant="outlined" onClick={useWholeImage}>Usar imagem inteira</Button>}
-          <p className="caption-5">O recorte define qual parte da página será vetorizada. Confira a área na prévia e ajuste as bordas se precisar.</p>
+          <legend className="title-4">Limites do recorte</legend>
+          {useWholeImage && <Button type="button" variant="outlined" onClick={useWholeImage}>Usar imagem inteira</Button>}
+          <p className="caption-5">Ajuste os limites em porcentagem da página.</p>
           <div className="coordinates">
             {["Esquerda", "Topo", "Direita", "Base"].map((label, index) => <label key={label} className="caption-4">{label}
               <OutlinedInput fullWidth type="number" name={`bound-${index}`} required value={values[index]}
-                inputProps={{ step: "any", min: 0, max: 100 }}
+                inputProps={{ step: "any", min: 0, max: 100, autoComplete: "off" }}
                 onChange={(event) => editBound(index, event.target.value)} />
             </label>)}
           </div>

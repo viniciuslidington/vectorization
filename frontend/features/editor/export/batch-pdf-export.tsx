@@ -20,6 +20,7 @@ export function BatchPdfExport({ url, busy, download }: {
     const query = new URLSearchParams({ width_mm: String(widthMm), height_mm: String(heightMm) });
     download(`${url}?${query}`, "logomarcas.pdf");
   }}>
+    <h3 className="title-3">PDF em lote</h3>
     <div className="print-fields">
       <PrintPageSizeFields size={size} label="Tamanho do PDF em lote" busy={busy} hint={hint} change={setSize} />
     </div>

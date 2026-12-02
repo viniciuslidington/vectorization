@@ -34,7 +34,7 @@ export function AssetComparison({ headingRef, printHeadingRef, region, page, sou
         <figure>
           <figcaption className="caption-1">Região original</figcaption>
           <div className="asset-frame crop" data-surface={surface} style={frame}>
-            {source ? <img alt="Região original do documento" src={source} style={{
+            {source ? <img alt="Região original do documento" src={source} width={page.width} height={page.height} style={{
               width: `${100 / width}%`, height: `${100 / height}%`,
               left: `${-left * 100 / width}%`, top: `${-top * 100 / height}%`,
             }} /> : sourceError ? <p role="alert" className="caption-2">{sourceError}</p>
@@ -44,7 +44,10 @@ export function AssetComparison({ headingRef, printHeadingRef, region, page, sou
         <figure>
           <figcaption className="caption-1">{svgLabel}</figcaption>
           <div className="asset-frame" data-surface={surface} style={frame}>
-            {svg ? <img alt={svgLabel} src={svg} /> : !error && <PreviewLoading>Carregando SVG…</PreviewLoading>}
+            {svg ? <img alt={svgLabel} src={svg}
+              width={exportBox ? exportBox[2] - exportBox[0] : page.width}
+              height={exportBox ? exportBox[3] - exportBox[1] : page.height}
+            /> : !error && <PreviewLoading>Carregando SVG…</PreviewLoading>}
           </div>
           {error && <div className="outline-preview-error">
             <p role="alert" className="caption-2">{outline === "none" ? error : "Não foi possível preparar o contorno. Tente novamente ou selecione Sem contorno."}</p>
