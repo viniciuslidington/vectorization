@@ -4,6 +4,7 @@ import re
 import resource
 import sys
 import warnings
+from collections.abc import Iterator
 from importlib.metadata import version
 from io import BytesIO
 from xml.etree import ElementTree as ET
@@ -11,9 +12,9 @@ from xml.etree import ElementTree as ET
 import vtracer  # type: ignore[import-untyped]
 from PIL import Image, ImageChops, ImageCms
 
-from logo_vectorization.core import ErrorCode, Route
+from logo_vectorization.core import BackgroundPolicy, ErrorCode, Route
 
-from ._palette import index_crop
+from ._palette import IndexedCrop, grayscale_bands, index_crop
 from ._protocol import Request, Response, TraceError
 
 _SVG = "http://www.w3.org/2000/svg"
@@ -94,6 +95,32 @@ def _nondegenerate(path: str) -> bool:
     )
 
 
+def _indexed_layers(indexed: IndexedCrop) -> Iterator[tuple[str, int, Image.Image]]:
+    for slot, (r, g, b) in enumerate(indexed.palette):
+        selected = indexed.indices.point([255 if i == slot else 0 for i in range(256)])
+        color = f"#{r:02x}{g:02x}{b:02x}"
+        for opacity in indexed.alpha_levels[1:]:
+            layer = indexed.alpha.point(
+                [255 if i == opacity else 0 for i in range(256)]
+            )
+            yield color, opacity, ImageChops.multiply(layer, selected)
+
+
+def _gray_color(value: int) -> str:
+    return "#" + f"{value:02x}" * 3
+
+
+def _grayscale_layers(
+    indices: Image.Image, colors: tuple[int, ...]
+) -> Iterator[tuple[str, int, Image.Image]]:
+    for slot in reversed(range(len(colors))):
+        yield (
+            _gray_color(colors[slot]),
+            255,
+            indices.point([255 if i <= slot else 0 for i in range(256)]),
+        )
+
+
 def _trace(
     request: Request, payload: bytes, mask_payload: bytes = b""
 ) -> tuple[bytes, Response]:
@@ -109,13 +136,13 @@ def _trace(
         raise TraceError(ErrorCode.INVALID_INPUT)
     pixel_count = crop.width * crop.height
     output_limit = limits.max_decompressed_bytes_per_document or 256 * 1024 * 1024
-    if (
-        pixel_count > min(settings.max_pixels, limits.max_decoded_pixels_per_page)
-        or pixel_count * 24 > output_limit
-    ):
+    rss_limit = limits.max_worker_rss_bytes or 1024**3
+    if pixel_count > min(
+        settings.max_pixels, limits.max_decoded_pixels_per_page
+    ) or pixel_count * 24 > min(settings.max_working_bytes, rss_limit):
         raise TraceError(ErrorCode.LIMIT_EXCEEDED)
     if sys.platform.startswith("linux"):
-        _cap(resource.RLIMIT_AS, limits.max_worker_rss_bytes or 1024 * 1024 * 1024)
+        _cap(resource.RLIMIT_AS, rss_limit)
     _cap(resource.RLIMIT_FSIZE, output_limit + 4096)
 
     mask = None
@@ -152,7 +179,6 @@ def _trace(
                     )
                     .point([0] * 128 + [255] * 128)
                 )
-    indexed = index_crop(rgba, settings, mask)
     xmin, ymin, width, height = (
         isolated.local_to_page.inverse().bounds(isolated.bbox).root
     )
@@ -174,49 +200,59 @@ def _trace(
         "g",
         {"transform": "matrix(" + " ".join(map(repr, transform.coefficients)) + ")"},
     )
+    colors: list[str] = []
+    alpha_levels: tuple[int, ...]
+    if request.compact:
+        if mask is None or isolated.background != BackgroundPolicy.PRESERVE:
+            raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+        indices, bands, background = grayscale_bands(rgba, mask)
+        colors.append(_gray_color(background))
+        ET.SubElement(
+            content,
+            "rect",
+            {"width": str(crop.width), "height": str(crop.height), "fill": colors[0]},
+        )
+        layers = _grayscale_layers(indices, bands)
+        alpha_levels = (0, 255)
+        palette_review = False
+    else:
+        indexed = index_crop(rgba, settings, mask)
+        layers = _indexed_layers(indexed)
+        alpha_levels = indexed.alpha_levels
+        palette_review = indexed.review
     paths = commands = 0
     fallback = False
     command_limit = limits.max_path_segments_per_page or 250_000
     path_limit = limits.max_components_per_page or 50_000
-    colors = []
-    for slot, (r, g, b) in enumerate(indexed.palette):
-        selected = indexed.indices.point([255 if i == slot else 0 for i in range(256)])
-        color = f"#{r:02x}{g:02x}{b:02x}"
-        seen_color = False
-        for opacity in indexed.alpha_levels[1:]:
-            layer = indexed.alpha.point(
-                [255 if i == opacity else 0 for i in range(256)]
-            )
-            ink = ImageChops.multiply(layer, selected)
-            box = ink.getbbox()
-            if box is None:
-                continue
-            tight = ink.crop(box)
-            traces = _paths(tight, settings.mode)
-            if settings.mode == "polygon" and (
-                not traces or any(not _nondegenerate(d) for d, _, _ in traces)
-            ):
-                traces = _paths(tight, "none")
-                fallback = True
-            if not traces or any(not _nondegenerate(d) for d, _, _ in traces):
-                raise TraceError(ErrorCode.EXTRACTION_FAILED)
-            seen_color = True
-            for d, dx, dy in traces:
-                paths += 1
-                commands += len(_COMMANDS.findall(d))
-                if paths > path_limit or commands > command_limit:
-                    raise TraceError(ErrorCode.LIMIT_EXCEEDED)
-                attrs = {
-                    "d": d,
-                    "fill": color,
-                    "fill-rule": "evenodd",
-                    "transform": f"translate({box[0] + float(dx)!r} {box[1] + float(dy)!r})",
-                }
-                if opacity != 255:
-                    attrs["fill-opacity"] = repr(opacity / 255)
-                ET.SubElement(content, "path", attrs)
-        if seen_color:
+    for color, opacity, ink in layers:
+        box = ink.getbbox()
+        if box is None:
+            continue
+        tight = ink.crop(box)
+        traces = _paths(tight, settings.mode)
+        if settings.mode == "polygon" and (
+            not traces or any(not _nondegenerate(d) for d, _, _ in traces)
+        ):
+            traces = _paths(tight, "none")
+            fallback = True
+        if not traces or any(not _nondegenerate(d) for d, _, _ in traces):
+            raise TraceError(ErrorCode.EXTRACTION_FAILED)
+        if color not in colors:
             colors.append(color)
+        for d, dx, dy in traces:
+            paths += 1
+            commands += len(_COMMANDS.findall(d))
+            if paths > path_limit or commands > command_limit:
+                raise TraceError(ErrorCode.LIMIT_EXCEEDED)
+            attrs = {
+                "d": d,
+                "fill": color,
+                "fill-rule": "evenodd",
+                "transform": f"translate({box[0] + float(dx)!r} {box[1] + float(dy)!r})",
+            }
+            if opacity != 255:
+                attrs["fill-opacity"] = repr(opacity / 255)
+            ET.SubElement(content, "path", attrs)
     if not paths:
         raise TraceError(ErrorCode.EXTRACTION_FAILED)
     svg = ET.tostring(root, encoding="utf-8") + b"\n"
@@ -226,10 +262,10 @@ def _trace(
         engine_version=version("vtracer"),
         color_source=color_source,
         colors=tuple(colors),
-        alpha_levels=indexed.alpha_levels,
+        alpha_levels=alpha_levels,
         paths=paths,
         commands=commands,
-        palette_review=indexed.review,
+        palette_review=palette_review,
         used_pixel_fallback=fallback,
     )
 

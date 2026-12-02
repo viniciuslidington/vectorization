@@ -30,6 +30,7 @@ def baseline_pipeline(store: MemoryArtifactStore) -> Pipeline:
         RasterQualityEvaluator(store),
         PolygonRefiner(store),
         raster_retry=tracer.trace_raster_with_mask,
+        compact_raster=tracer.trace_raster_compact,
         frame_clipper=partial(clip_frame, store),
     )
 

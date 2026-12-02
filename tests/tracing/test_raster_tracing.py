@@ -195,6 +195,47 @@ def test_ras02_gradient_approximation_surfaces_quality_review():
     )
 
 
+@pytest.mark.parametrize("accent", ["#010101", "#c31540"])
+def test_compact_grayscale_preserves_foreground_and_declines_colored_accents(accent):
+    image = Image.new("RGB", (120, 100), "#fdfdfd")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((13, 13, 106, 86), fill="#d2d2d2")
+    draw.ellipse((14, 14, 105, 85), fill="#3e3e3e")
+    draw.ellipse((15, 15, 104, 84), fill="#010101")
+    draw.ellipse((35, 28, 85, 72), fill="#fdfdfd")
+    draw.point((59, 50), fill=accent)
+    store, isolated, config = handoff(encode(image), use_detector=True)
+    tracer = VTracerRasterTracer(store)
+    if accent == "#c31540":
+        with pytest.raises(StageError) as error:
+            tracer.trace_raster_compact(isolated, config)
+        assert error.value.issue.code == ErrorCode.UNSUPPORTED_FEATURE
+        return
+    asset = tracer.trace_raster_compact(isolated, config)
+    original = original_crop(store, isolated).convert("L")
+    output = render(store.resolve(asset.svg), original.size).convert("L")
+    original_ink = original.point([255] * 227 + [0] * 29)
+    output_ink = output.point([255] * 227 + [0] * 29)
+    assert ImageChops.difference(output_ink, original_ink).getbbox() is None
+    assert any(
+        option.key == "tracing.compact_grayscale" and option.value is True
+        for option in asset.provenance
+    )
+
+
+def test_tracing_working_memory_is_budgeted_independently_of_decoded_bytes():
+    image = Image.new("RGB", (100, 80), "white")
+    ImageDraw.Draw(image).ellipse((10, 10, 89, 69), fill="black")
+    config = resolve_config({"limits.max_decompressed_bytes_per_document": 128 * 1024})
+    store, isolated, config = handoff(encode(image), config)
+    tracer = VTracerRasterTracer(store)
+    assert tracer.trace_raster(isolated, config).svg.size_bytes
+    reduced = resolve_config({"options.tracing.max_working_bytes": 64 * 1024})
+    with pytest.raises(StageError) as error:
+        tracer.trace_raster(isolated, reduced)
+    assert error.value.issue.code == ErrorCode.LIMIT_EXCEEDED
+
+
 def test_ras03_resource_limits_and_review_route_are_typed():
     image = Image.new("RGBA", (60, 50))
     ImageDraw.Draw(image).rectangle((8, 5, 51, 35), fill="#08f")

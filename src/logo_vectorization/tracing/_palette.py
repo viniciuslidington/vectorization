@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import accumulate
 from math import ceil
 from typing import cast
 
@@ -138,6 +139,53 @@ def _median(histogram: list[int], count: int) -> float:
             assert lower is not None
             return (lower + value) / 2
     raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+
+
+def grayscale_bands(
+    image: Image.Image, mask: Image.Image
+) -> tuple[Image.Image, tuple[int, ...], int]:
+    """Index a light-backed ink drawing, keeping its foreground mask exact."""
+    gray = image.convert("L")
+    if image.getchannel("A").getextrema() != (255, 255):
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    if any(_difference(image.convert("RGB"), gray.convert("RGB")).histogram()[9:]):
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+
+    ink = gray.histogram(mask=mask)
+    outside = gray.histogram(mask=ImageChops.invert(mask))
+    inside_count, outside_count = sum(ink), sum(outside)
+    if not inside_count or not outside_count:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    background = round(_median(outside, outside_count))
+    if background < 200 or sum(outside[background - 16 : background + 17]) < (
+        0.95 * outside_count
+    ):
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    dark = next(
+        value
+        for value, count in enumerate(accumulate(ink))
+        if count * 10 >= inside_count * 3
+    )
+    if dark > 64 or background - dark < 128:
+        raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+
+    # Nested bands share the dark interior, so thin gray rims do not need
+    # separate inner and outer contours. Keep the lightest band in the ink mask.
+    colors = tuple(
+        round(dark + fraction * (background - dark))
+        for fraction in (0, 0.25, 0.55, 0.83)
+    )
+    indices = gray.point(
+        [
+            min(range(len(colors)), key=lambda slot: abs(value - colors[slot]))
+            for value in range(256)
+        ]
+    )
+    return (
+        Image.composite(indices, Image.new("L", gray.size, len(colors)), mask),
+        colors,
+        background,
+    )
 
 
 def _masked_indices(

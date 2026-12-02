@@ -12,6 +12,7 @@ class Settings(WireModel):
     max_colors: int = Field(default=8, ge=1, le=16)
     color_merge_distance: int = Field(default=18, ge=1, le=80)
     max_pixels: int = Field(default=4_194_304, ge=1, le=25_000_000)
+    max_working_bytes: int = Field(default=96 * 1024**2, ge=1)
     mode: Literal["none", "polygon"] = "none"
 
     @classmethod
@@ -30,6 +31,7 @@ class Request(WireModel):
     config: Config
     settings: Settings
     mask_bytes: int = Field(default=0, ge=0)
+    compact: bool = False
 
 
 class Response(WireModel):

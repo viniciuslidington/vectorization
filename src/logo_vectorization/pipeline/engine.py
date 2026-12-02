@@ -114,6 +114,7 @@ class Pipeline:
         refiner: AssetRefiner | None = None,
         *,
         raster_retry: RasterRetry | None = None,
+        compact_raster: RasterRetry | None = None,
         frame_clipper: FrameClipper | None = None,
     ) -> None:
         self._parser = parser
@@ -125,6 +126,7 @@ class Pipeline:
         self._evaluator = evaluator
         self._refiner = refiner
         self._raster_retry = raster_retry
+        self._compact_raster = compact_raster
         self._frame_clipper = frame_clipper
 
     def inspect(
@@ -249,12 +251,36 @@ class Pipeline:
                 return InstanceOutcome(
                     logo_id=logo.id, status=ProcessingStatus.NEEDS_REVIEW, issues=issues
                 )
+            custom_trace = any(
+                option.key.startswith("tracing.")
+                and option.key
+                not in {"tracing.max_pixels", "tracing.max_working_bytes"}
+                for option in config.options
+            )
+            used_compact = False
             if isolated.route == Route.NATIVE_EXTRACTION:
                 stage = Stage.EXTRACTION
                 asset = self._extractor.extract_vector(isolated, remaining())
             else:
                 stage = Stage.TRACING
-                asset = self._tracer.trace_raster(isolated, remaining())
+                try:
+                    asset = self._tracer.trace_raster(isolated, remaining())
+                except StageError as original:
+                    if (
+                        original.issue.code != ErrorCode.LIMIT_EXCEEDED
+                        or self._compact_raster is None
+                        or custom_trace
+                        or isolated.mask is None
+                        or isolated.background != BackgroundPolicy.PRESERVE
+                    ):
+                        raise
+                    try:
+                        asset = self._compact_raster(isolated, remaining())
+                    except StageError as compact_error:
+                        if compact_error.issue.code == ErrorCode.TIMEOUT:
+                            raise
+                        raise original from None
+                    used_compact = True
             stage = Stage.EVALUATION
             reference = self._reference(page, isolated, asset, remaining())
             report = self._evaluator.evaluate(asset, reference, remaining())
@@ -264,6 +290,7 @@ class Pipeline:
             )
             if (
                 self._raster_retry is not None
+                and not used_compact
                 and report.status == QualityStatus.FAILED
                 and isolated.route == Route.RASTER_TRACING
                 and isolated.source_ref.artifact.content_type
@@ -271,9 +298,7 @@ class Pipeline:
                 and (isolated.background == BackgroundPolicy.PRESERVE or frame_required)
                 and isolated.mask is not None
                 and reference.mask == isolated.mask
-                and not any(
-                    option.key.startswith("tracing.") for option in config.options
-                )
+                and not custom_trace
             ):
                 try:
                     retry = self._raster_retry(isolated, remaining())

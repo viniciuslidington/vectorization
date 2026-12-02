@@ -33,7 +33,7 @@ from logo_vectorization.core import (
 from logo_vectorization.pipeline import engine
 
 
-def stages(*, raster_retry=None):
+def stages(*, raster_retry=None, compact_raster=None):
     fixture = (
         Path(__file__).resolve().parents[1] / "fixtures/foundation/successful.json"
     )
@@ -46,7 +46,7 @@ def stages(*, raster_retry=None):
     (logo,) = detection.instances
     source_ref = document.pages[0].components[0].source_ref
     mask = None
-    if raster_retry is not None:
+    if raster_retry is not None or compact_raster is not None:
         source_ref = source_ref.model_copy(
             update={
                 "artifact": ArtifactRef(
@@ -121,6 +121,7 @@ def stages(*, raster_retry=None):
         evaluator,
         refiner,
         raster_retry=raster_retry,
+        compact_raster=compact_raster,
     )
     return (
         pipeline,
@@ -129,6 +130,53 @@ def stages(*, raster_retry=None):
         tuple(assets),
         outcome.report,
         SourceInput(artifact=document.source_ref),
+    )
+
+
+@pytest.mark.parametrize("retry_result", ["passed", "failed", "unsupported"])
+def test_compact_trace_recovers_from_a_limit_and_requires_quality_approval(
+    retry_result,
+):
+    retry = Mock()
+    pipeline, evaluator, _, (baseline, alternative), fixture, source = stages(
+        compact_raster=retry
+    )
+    pipeline._tracer.trace_raster.side_effect = StageError(
+        Issue.create(
+            ErrorCode.LIMIT_EXCEEDED, Scope.INSTANCE, Stage.TRACING, baseline.logo_id
+        )
+    )
+    if retry_result == "unsupported":
+        retry.side_effect = StageError(
+            Issue.create(
+                ErrorCode.UNSUPPORTED_FEATURE,
+                Scope.INSTANCE,
+                Stage.TRACING,
+                baseline.logo_id,
+            )
+        )
+    else:
+        retry.return_value = alternative
+    evaluator.evaluate.return_value = fixture.model_copy(
+        update={
+            "asset_id": alternative.id,
+            "status": QualityStatus.PASSED
+            if retry_result == "passed"
+            else QualityStatus.FAILED,
+        }
+    )
+    (outcome,) = pipeline.process(source, resolve_config()).outcomes
+    assert retry.call_count == 1
+    if retry_result == "unsupported":
+        assert outcome.issues[0].code == ErrorCode.LIMIT_EXCEEDED
+        evaluator.evaluate.assert_not_called()
+    else:
+        evaluator.evaluate.assert_called_once()
+        assert outcome.asset == alternative
+    assert outcome.status == (
+        ProcessingStatus.APPROVED
+        if retry_result == "passed"
+        else ProcessingStatus.FAILED
     )
 
 
