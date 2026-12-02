@@ -2,19 +2,14 @@
 
 import Button from "@mui/material/Button";
 import {
-  ArrowDownRightIcon, ArrowRightIcon, BoundingBoxIcon, CircleHalfIcon, CopySimpleIcon,
-  FilePdfIcon, FlowerIcon, IntersectIcon, MountainsIcon, PlusIcon, StackIcon, SunIcon, WindIcon,
+  ArrowRightIcon, BoundingBoxIcon, CircleHalfIcon, CopySimpleIcon, IntersectIcon, PlusIcon, StackIcon,
 } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
 import { LoginDialog } from "../auth/login-dialog";
+import { InteractiveGrid } from "./interactive-grid";
+import { useSectionScroll } from "./use-section-scroll";
+import { VectorScene } from "./vector-scene";
 import "./landing.css";
-
-const demoMarks = [
-  { name: "Norte", Icon: MountainsIcon, tone: "violet" },
-  { name: "Órbita", Icon: SunIcon, tone: "orange" },
-  { name: "Flora", Icon: FlowerIcon, tone: "green" },
-  { name: "Vento", Icon: WindIcon, tone: "blue" },
-] as const;
 
 const benefits = [
   { Icon: BoundingBoxIcon, title: "Um arquivo, várias marcas", text: "Detecte regiões e ajuste os limites de cada logo antes de processar." },
@@ -36,28 +31,6 @@ const questions = [
   ["acesso", "Como acesso a mesa de vetorização?", "Na versão hospedada, clique em Acessar a mesa e informe a chave fornecida por quem administra o acesso."],
   ["privacidade", "O que acontece com os arquivos enviados?", "A mesa guarda os arquivos e resultados temporariamente durante a sessão. Você pode descartar o arquivo no editor e baixar os resultados que deseja manter."],
 ] as const;
-
-function Demo() {
-  return <figure className="landing-demo" aria-label="Exemplo de quatro marcas detectadas em um PDF e exportadas separadamente">
-    <div className="demo-top">
-      <span className="demo-file caption-1"><FilePdfIcon size={18} /> marcas.pdf</span>
-      <span className="demo-kind caption-4">Exemplo de entrada</span>
-    </div>
-    <div className="demo-document" aria-hidden="true">
-      {demoMarks.map(({ name, Icon, tone }) => <div className="demo-region" key={name} data-tone={tone}>
-        <span className="demo-region-label">{name}</span>
-        <Icon size={32} weight="duotone" />
-      </div>)}
-    </div>
-    <div className="demo-connection"><ArrowDownRightIcon size={20} aria-hidden="true" /><span className="caption-4">Logos isolados</span></div>
-    <div className="demo-exports" aria-hidden="true">
-      {demoMarks.map(({ name, Icon, tone }) => <div className="demo-export" key={name} data-tone={tone}>
-        <Icon size={29} weight="duotone" />
-        <span className="caption-5">{name}.svg</span>
-      </div>)}
-    </div>
-  </figure>;
-}
 
 function Tagline() {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -88,6 +61,22 @@ function Tagline() {
 
 export function LandingPage() {
   const [loginOpen, setLoginOpen] = useState(false);
+  const content = useRef<HTMLElement>(null);
+  const followSection = useSectionScroll();
+
+  useEffect(() => {
+    if (!content.current || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const sections = content.current.querySelectorAll<HTMLElement>("[data-scroll-reveal]");
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.setAttribute("data-scroll-reveal", "visible");
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: 0.14 });
+    for (const section of sections) observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -101,7 +90,7 @@ export function LandingPage() {
     setLoginOpen(false);
   }
 
-  return <div className="landing">
+  return <div className="landing" onClick={followSection}>
     <a className="skip-link" href="#principal">Ir para o conteúdo</a>
     <header className="landing-header">
       <nav className="landing-nav" aria-label="Navegação principal">
@@ -111,20 +100,23 @@ export function LandingPage() {
       </nav>
     </header>
 
-    <main id="principal" tabIndex={-1}>
-      <section className="landing-hero landing-width" aria-labelledby="landing-title">
-        <div className="landing-hero-copy">
-          <h1 id="landing-title">Separe seus logos.<br />Exporte em vetor.</h1>
-          <p className="body-3">Extraia várias marcas de um PDF ou imagem, ajuste o fundo de cada uma e prepare os arquivos para design e impressão.</p>
-          <Button type="button" size="large" variant="contained" onClick={() => setLoginOpen(true)}>
-            Acessar a mesa <ArrowRightIcon size={20} aria-hidden="true" />
-          </Button>
-          <p className="landing-formats caption-1"><IntersectIcon size={19} aria-hidden="true" /> SVG, PNG e PDF vetorial</p>
+    <main id="principal" ref={content} tabIndex={-1}>
+      <section className="landing-hero-region" aria-labelledby="landing-title">
+        <InteractiveGrid />
+        <div className="landing-hero landing-width">
+          <div className="landing-hero-copy">
+            <h1 id="landing-title">Separe seus logos.<br />Exporte em vetor.</h1>
+            <p className="body-3">Extraia várias marcas de um PDF ou imagem, ajuste o fundo de cada uma e prepare os arquivos para design e impressão.</p>
+            <Button type="button" size="large" variant="contained" onClick={() => setLoginOpen(true)}>
+              Acessar a mesa <ArrowRightIcon size={20} aria-hidden="true" />
+            </Button>
+            <p className="landing-formats caption-1"><IntersectIcon size={19} aria-hidden="true" /> SVG, PNG e PDF vetorial</p>
+          </div>
+          <VectorScene />
         </div>
-        <Demo />
       </section>
 
-      <section className="landing-benefits landing-width" aria-label="Recursos da mesa">
+      <section className="landing-benefits landing-width" aria-label="Recursos da mesa" data-scroll-reveal>
         {benefits.map(({ Icon, title, text }) => <article key={title} className="landing-benefit">
           <Icon size={25} aria-hidden="true" />
           <h2 className="title-3">{title}</h2>
@@ -134,7 +126,7 @@ export function LandingPage() {
 
       <div className="landing-width"><Tagline /></div>
 
-      <section className="landing-steps landing-width" id="como-funciona" aria-labelledby="steps-heading">
+      <section className="landing-steps landing-width" id="como-funciona" tabIndex={-1} aria-labelledby="steps-heading" data-scroll-reveal>
         <h2 className="landing-heading-3" id="steps-heading">Do arquivo à exportação</h2>
         <ol>
           {steps.map(([heading, text]) => <li key={heading}>
@@ -143,15 +135,15 @@ export function LandingPage() {
         </ol>
       </section>
 
-      <section className="landing-faq landing-width" id="perguntas" aria-labelledby="faq-heading">
+      <section className="landing-faq landing-width" id="perguntas" tabIndex={-1} aria-labelledby="faq-heading" data-scroll-reveal>
         <h2 className="landing-heading-3" id="faq-heading">Perguntas frequentes</h2>
-        <div>{questions.map(([id, question, answer]) => <details key={id} id={id}>
+        <div>{questions.map(([id, question, answer]) => <details key={id} id={id} tabIndex={-1}>
           <summary className="title-3">{question}<PlusIcon size={19} aria-hidden="true" /></summary>
           <p className="body-3">{answer}</p>
         </details>)}</div>
       </section>
 
-      <section className="landing-final landing-width" aria-labelledby="final-heading">
+      <section className="landing-final landing-width" aria-labelledby="final-heading" data-scroll-reveal>
         <h2 id="final-heading" className="landing-heading-3">Seu próximo arquivo começa aqui.</h2>
         <Button type="button" size="large" variant="contained" onClick={() => setLoginOpen(true)}>
           Acessar a mesa <ArrowRightIcon size={20} aria-hidden="true" />

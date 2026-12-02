@@ -1,0 +1,211 @@
+.vector-scene {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 1.5rem;
+  background: #1f1f1f;
+  color: #faf9f6;
+  border: 1px solid #52475f;
+  border-radius: 1.5rem;
+}
+.vector-scene-header, .vector-scene-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+  position: relative;
+  z-index: 1;
+}
+.vector-scene-file, .vector-scene-output {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.vector-scene-file svg, .vector-scene-output svg { color: #c7b3ff; }
+.vector-scene-label { color: #c4bfcb; }
+.vector-scene-canvas {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  min-height: 16rem;
+  aspect-ratio: 1.42;
+  perspective: 850px;
+}
+.vector-scene-world {
+  --tile-offset: min(4.5cqi, 1.5rem);
+  --tile-depth: min(13cqi, 4.5rem);
+  position: absolute;
+  top: 51%;
+  left: 50%;
+  width: min(61cqi, 20rem);
+  aspect-ratio: 1.33;
+  transform-style: preserve-3d;
+  transform: translate(-50%, -50%)
+    rotateX(calc(31deg + var(--tilt-x, 0deg)))
+    rotateY(calc(-17deg + var(--tilt-y, 0deg)))
+    rotateZ(-15deg);
+  transition: transform 500ms var(--landing-motion);
+}
+.vector-scene-grid {
+  position: absolute;
+  inset: -18% -23%;
+  transform: translateZ(-36px);
+  border: 1px solid #47404f;
+  border-radius: 1.5rem;
+}
+.vector-scene-grid::before, .vector-scene-grid::after {
+  content: "";
+  position: absolute;
+  inset: 10%;
+  border: inherit;
+  border-radius: 1rem;
+}
+.vector-scene-grid::after { inset: 20%; border-radius: .5rem; }
+.vector-document {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 6%;
+  padding: 6%;
+  transform-style: preserve-3d;
+  border-radius: 1rem;
+  border: 1px solid #9580c1;
+  box-shadow: 0 22px 40px #0b0810;
+  background: #313131;
+}
+.vector-document::before, .vector-document::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: inherit;
+  border-radius: inherit;
+  background: #272727;
+  transform: translateZ(-9px);
+}
+.vector-document::after { transform: translateZ(-18px); }
+.vector-document-guide {
+  position: relative;
+  border: 1px dashed #9185a1;
+  border-radius: .5rem;
+}
+.vector-tile {
+  --depth: 0px;
+  --x: 0px;
+  --y: 0px;
+  --turn: 0deg;
+  --raised-x: var(--tile-offset);
+  --raised-y: var(--tile-offset);
+  position: absolute;
+  width: 41%;
+  height: 40%;
+  transform-style: preserve-3d;
+  transform: translate3d(var(--x), var(--y), var(--depth)) rotateZ(var(--turn));
+  transition: transform 650ms var(--landing-motion);
+  transition-delay: var(--tile-delay, 0ms);
+  animation: vector-tile-lift 850ms var(--landing-motion) calc(190ms + var(--tile-delay)) both;
+}
+.vector-tile[data-tone="violet"] {
+  --tile-face: #ccb9ff; --tile-edge: #8463cf; --tile-ink: #38206b;
+  --raised-x: calc(-1 * var(--tile-offset)); --raised-y: calc(-1 * var(--tile-offset));
+  --raised-turn: -5deg; --tile-delay: 0ms;
+  top: 7%; left: 7%;
+}
+.vector-tile[data-tone="peach"] {
+  --tile-face: #ffc5ad; --tile-edge: #c27e64; --tile-ink: #682c1a;
+  --raised-y: calc(-1 * var(--tile-offset)); --raised-turn: 6deg; --tile-delay: 45ms;
+  top: 7%; right: 7%;
+}
+.vector-tile[data-tone="lime"] {
+  --tile-face: #d9f69e; --tile-edge: #8aa355; --tile-ink: #31431c;
+  --raised-x: calc(-1 * var(--tile-offset)); --raised-turn: -7deg; --tile-delay: 90ms;
+  bottom: 7%; left: 7%;
+}
+.vector-tile[data-tone="blue"] {
+  --tile-face: #afe3ff; --tile-edge: #659cb7; --tile-ink: #183f5a;
+  --raised-turn: 5deg; --tile-delay: 135ms;
+  bottom: 7%; right: 7%;
+}
+[data-separated="true"] .vector-tile {
+  --depth: var(--tile-depth);
+  --x: var(--raised-x);
+  --y: var(--raised-y);
+  --turn: var(--raised-turn);
+}
+@keyframes vector-tile-lift {
+  from {
+    translate: calc(-1 * var(--raised-x)) calc(-1 * var(--raised-y)) calc(-1 * var(--tile-depth));
+    rotate: calc(-1 * var(--raised-turn));
+  }
+  to { translate: 0 0 0; rotate: 0deg; }
+}
+.vector-tile-face, .vector-tile::before {
+  position: absolute;
+  inset: 0;
+  border-radius: .75rem;
+}
+.vector-tile::before {
+  content: "";
+  background: var(--tile-edge);
+  transform: translateZ(1px);
+}
+.vector-tile-face {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .25rem;
+  background: var(--tile-face);
+  color: var(--tile-ink);
+  border: 1px solid rgb(255 255 255 / 65%);
+  box-shadow: 0 1px var(--tile-edge), 0 2px var(--tile-edge), 0 3px var(--tile-edge),
+    0 4px var(--tile-edge), 0 5px var(--tile-edge), 0 6px var(--tile-edge), 0 10px 16px #17132180;
+  transform: translateZ(7px);
+}
+.vector-tile-face svg { width: min(8.5cqi, 3rem); height: auto; }
+.vector-tile-face span { color: inherit; font-weight: 600; }
+.vector-scene-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.25rem;
+  padding: .5rem .75rem;
+  background: #272727;
+  color: #faf9f6;
+  border: 1px solid #514958;
+  border-radius: .5rem;
+}
+.vector-scene-toggle:hover { background: #313131; }
+.vector-scene-toggle:focus-visible { outline-color: #ccb9ff; }
+.vector-scene-switch {
+  position: relative;
+  width: 1.5rem;
+  height: .875rem;
+  flex: 0 0 auto;
+  border-radius: 100vw;
+  background: #6a6472;
+}
+.vector-scene-switch::after {
+  content: "";
+  position: absolute;
+  top: .125rem;
+  left: .125rem;
+  width: .625rem;
+  height: .625rem;
+  border-radius: 50%;
+  background: white;
+  transition: transform 300ms var(--landing-motion);
+}
+.vector-scene-toggle[aria-pressed="true"] .vector-scene-switch { background: #8463cf; }
+.vector-scene-toggle[aria-pressed="true"] .vector-scene-switch::after { transform: translateX(.625rem); }
+
+@media (max-width: 32rem) {
+  .vector-scene { padding: 1rem; }
+  .vector-scene-canvas { min-height: 13rem; }
+  .vector-tile-face, .vector-tile::before { border-radius: .5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vector-scene-world, .vector-tile, .vector-scene-switch::after { transition: none; }
+  .vector-tile { animation: none; }
+}
