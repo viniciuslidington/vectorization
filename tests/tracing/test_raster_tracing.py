@@ -236,6 +236,24 @@ def test_tracing_working_memory_is_budgeted_independently_of_decoded_bytes():
     assert error.value.issue.code == ErrorCode.LIMIT_EXCEEDED
 
 
+def test_opaque_layers_keep_full_coverage_when_viewport_is_resampled():
+    image = Image.new("RGB", (160, 120), "#035c30")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((24, 20, 135, 99), fill="#83ac95")
+    draw.ellipse((44, 36, 115, 83), fill="#b8cebe")
+    draw.ellipse((59, 46, 100, 73), fill="#fdfdfd")
+    store, isolated, config = handoff(
+        encode(image, "JPEG", quality=100, subsampling=0), use_detector=True
+    )
+    asset = VTracerRasterTracer(store).trace_raster_layered(isolated, config)
+    output = render(store.resolve(asset.svg), (113, 93))
+    assert output.getchannel("A").getextrema() == (255, 255)
+    assert output.getpixel((56, 46))[0] >= 240
+    assert any(
+        o.key == "tracing.opaque_layers" and o.value is True for o in asset.provenance
+    )
+
+
 def test_ras03_resource_limits_and_review_route_are_typed():
     image = Image.new("RGBA", (60, 50))
     ImageDraw.Draw(image).rectangle((8, 5, 51, 35), fill="#08f")

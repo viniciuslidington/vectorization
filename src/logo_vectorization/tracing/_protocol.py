@@ -31,7 +31,7 @@ class Request(WireModel):
     config: Config
     settings: Settings
     mask_bytes: int = Field(default=0, ge=0)
-    compact: bool = False
+    paint: Literal["indexed", "compact", "layered"] = "indexed"
 
 
 class Response(WireModel):

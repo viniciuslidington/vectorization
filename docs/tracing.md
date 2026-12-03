@@ -37,6 +37,8 @@ For a confirmed raster frame, the initial trace can preserve the enclosed backgr
 
 The evaluator compares the new SVG to the original reference using the existing requirements. It replaces the first candidate only when the new candidate passes. The attempt shares the instance and document deadlines and respects explicitly configured tracing presets. [Investigation and implementation results](raster-evaluation-study.md)
 
+For an opaque JPEG with a preserved and verifiable background, a failed evaluation can also trigger an opaque layered trace. The worker paints a base, then stacks cumulative color masks ordered by distance from the background color. Adjacent paints blend over an opaque layer at shared edges. The candidate keeps the original crop and must pass the same evaluation thresholds. [Color tracing and topology study](pesquisa-vetorizacao-cores-e-topologia.md)
+
 ## Evidence and downstream evaluation
 
 The unit fixtures cover transparent color shapes at two scales, compound holes, a one-pixel stroke, isolated accents, semitransparent fills, a tagged crop, a compressed JPEG and an unsupported gradient approximation. Clean flat-color fixtures compare the unchanged source pixels against an independently rendered SVG. The `--verify` diagnostic reports aligned block SSIM and foreground IoU when an unchanged sRGB reference occupies the same canvas. It reports zero Delta E00 only when identical eligible pixels make that value exact. It leaves other color measurements for M07. A candidate with a quality warning should remain in review until M07 evaluates it under approved thresholds.

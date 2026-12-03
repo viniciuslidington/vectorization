@@ -1,5 +1,6 @@
 from io import BytesIO
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
@@ -33,8 +34,54 @@ from logo_vectorization.evaluation import (
     RasterQualityEvaluator,
     score_detection,
 )
+from logo_vectorization.evaluation._metrics import geometry, jpeg_topology_masks
 from logo_vectorization.evaluation._svg import inspect_svg
 from logo_vectorization.ingestion import MemoryArtifactStore
+
+
+def test_qa03_jpeg_topology_keeps_source_supported_singletons_and_larger_holes():
+    expected = np.zeros((16, 20), dtype=bool)
+    expected[2:-2, 2:-2] = True
+    expected[5, 5] = expected[5, 9] = False
+    expected[10, 7:9] = False
+    source = np.full((*expected.shape, 4), 255, dtype=np.uint8)
+    source[expected, :3] = 30
+    source[5, 5, :3] = 240
+    source[10, 7:9, :3] = 240
+
+    masks = jpeg_topology_masks(expected, expected, source)
+    assert geometry(expected, expected, topology_masks=masks)["topology"] == 1
+    observed = expected.copy()
+    observed[5, 5] = True
+    assert geometry(expected, observed)["topology"] == 0
+    matched = geometry(
+        expected,
+        observed,
+        topology_masks=jpeg_topology_masks(expected, observed, source),
+    )
+    assert matched["topology"] == 1
+    assert matched["reference_holes"] == 2
+    assert matched["foreground_iou"] < 1
+    observed[7, 12] = False
+    assert (
+        geometry(
+            expected,
+            observed,
+            topology_masks=jpeg_topology_masks(expected, observed, source),
+        )["topology"]
+        == 0
+    )
+    observed[7, 12] = True
+    observed[5, 9] = True
+    assert (
+        geometry(
+            expected,
+            observed,
+            topology_masks=jpeg_topology_masks(expected, observed, source),
+        )["topology"]
+        == 0
+    )
+
 
 CANVAS = BBox((0, 0, 1, 1))
 BOUNDS = Bounds((0, 0, 48, 48))

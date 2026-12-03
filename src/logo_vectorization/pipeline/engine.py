@@ -115,6 +115,7 @@ class Pipeline:
         *,
         raster_retry: RasterRetry | None = None,
         compact_raster: RasterRetry | None = None,
+        layered_raster: RasterRetry | None = None,
         frame_clipper: FrameClipper | None = None,
     ) -> None:
         self._parser = parser
@@ -127,6 +128,7 @@ class Pipeline:
         self._refiner = refiner
         self._raster_retry = raster_retry
         self._compact_raster = compact_raster
+        self._layered_raster = layered_raster
         self._frame_clipper = frame_clipper
 
     def inspect(
@@ -289,8 +291,7 @@ class Pipeline:
                 "closed_frame_requires_contour" in isolated.composition_evidence
             )
             if (
-                self._raster_retry is not None
-                and not used_compact
+                not used_compact
                 and report.status == QualityStatus.FAILED
                 and isolated.route == Route.RASTER_TRACING
                 and isolated.source_ref.artifact.content_type
@@ -300,17 +301,27 @@ class Pipeline:
                 and reference.mask == isolated.mask
                 and not custom_trace
             ):
-                try:
-                    retry = self._raster_retry(isolated, remaining())
-                    retry_report = self._evaluator.evaluate(
-                        retry, reference, remaining()
-                    )
-                    remaining()
-                    if retry_report.status == QualityStatus.PASSED:
-                        asset, report = retry, retry_report
-                except StageError:
-                    # The optional attempt can exhaust a budget or decline an unreliable mask.
-                    pass
+                layered = (
+                    self._layered_raster
+                    if isolated.source_ref.artifact.content_type == "image/jpeg"
+                    and isolated.background == BackgroundPolicy.PRESERVE
+                    else None
+                )
+                for attempt in (self._raster_retry, layered):
+                    if attempt is None:
+                        continue
+                    try:
+                        retry = attempt(isolated, remaining())
+                        retry_report = self._evaluator.evaluate(
+                            retry, reference, remaining()
+                        )
+                        remaining()
+                        if retry_report.status == QualityStatus.PASSED:
+                            asset, report = retry, retry_report
+                            break
+                    except StageError as error:
+                        if error.issue.code == ErrorCode.TIMEOUT:
+                            break
             if (
                 refine
                 and isolated.route == Route.RASTER_TRACING

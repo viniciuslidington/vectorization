@@ -64,12 +64,17 @@ class VTracerRasterTracer:
     ) -> VectorAsset:
         return self._trace(isolated, config, variant="compact")
 
+    def trace_raster_layered(
+        self, isolated: IsolatedLogo, config: Config
+    ) -> VectorAsset:
+        return self._trace(isolated, config, variant="layered")
+
     def _trace(
         self,
         isolated: IsolatedLogo,
         config: Config,
         *,
-        variant: Literal["default", "mask", "compact"],
+        variant: Literal["default", "mask", "compact", "layered"],
     ) -> VectorAsset:
         crop = isolated.crop
         if (
@@ -88,6 +93,7 @@ class VTracerRasterTracer:
                 ):
                     raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
                 mask = isolated.mask.artifact
+            if variant in {"mask", "compact"}:
                 settings = settings.model_copy(
                     update={
                         "max_colors": 5 if variant == "compact" else 16,
@@ -103,7 +109,7 @@ class VTracerRasterTracer:
                 config,
                 settings,
                 mask=mask,
-                compact=variant == "compact",
+                paint=variant if variant in ("compact", "layered") else "indexed",
             )
         except TraceError as error:
             raise StageError(_issue(isolated, error.code)) from None
@@ -150,10 +156,12 @@ class VTracerRasterTracer:
                     value=isolated.mask.artifact.sha256,
                 )
             )
-        if variant != "default":
+        if variant in {"mask", "compact"}:
             provenance.append(Option(key="tracing.mask_preserving", value=True))
         if variant == "compact":
             provenance.append(Option(key="tracing.compact_grayscale", value=True))
+        if variant == "layered":
+            provenance.append(Option(key="tracing.opaque_layers", value=True))
         issues = isolated.issues
         if report.palette_review:
             issues += (
@@ -190,7 +198,7 @@ class VTracerRasterTracer:
         settings: Settings,
         *,
         mask: ArtifactRef | None = None,
-        compact: bool = False,
+        paint: Literal["indexed", "compact", "layered"] = "indexed",
     ) -> tuple[bytes, Response]:
         limits = config.limits
         cap = limits.max_decompressed_bytes_per_document or 256 * 1024 * 1024
@@ -219,7 +227,7 @@ class VTracerRasterTracer:
                 config=config,
                 settings=settings,
                 mask_bytes=len(mask_payload),
-                compact=compact,
+                paint=paint,
             )
             .model_dump_json()
             .encode()

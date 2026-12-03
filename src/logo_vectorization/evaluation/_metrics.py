@@ -22,16 +22,28 @@ def foreground(image: RGBA, reference: RGBA, mask: Mask | None) -> Mask | None:
     outside = reference[~mask]
     if len(outside) == 0 or np.mean(outside[:, 3] < 128) >= 0.95:
         return alpha
+    background = _opaque_background(outside)
+    if background is None:
+        return None
+    return alpha & (_background_distance(image, background) > 16)
+
+
+def _opaque_background(outside: RGBA) -> NDArray[np.float64] | None:
     opaque = outside[:, 3] >= 254
     if np.mean(opaque) < 0.95:
         return None
     outside = outside[opaque, :3].astype(np.int16)
-    background = np.median(outside, axis=0)
+    background = np.asarray(np.median(outside, axis=0), dtype=np.float64)
     consistent = np.max(np.abs(outside - background), axis=1) <= 16
     if np.mean(consistent) < 0.95:
         return None
-    difference = np.max(np.abs(image[..., :3].astype(np.int16) - background), axis=2)
-    return alpha & (difference > 16)
+    return background
+
+
+def _background_distance(
+    image: RGBA, background: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    return np.max(np.abs(image[..., :3].astype(np.int16) - background), axis=2)
 
 
 def _labels(mask: Mask, *, holes: bool) -> tuple[NDArray[np.int32], int]:
@@ -72,15 +84,43 @@ def _same_regions(
     )
 
 
-def geometry(expected: Mask, observed: Mask) -> dict[str, float]:
+def _singleton_holes(mask: Mask) -> Mask:
+    enclosed = np.asarray(
+        ndi.binary_erosion(mask, structure=np.array(((0, 1, 0), (1, 0, 1), (0, 1, 0)))),
+        dtype=np.bool_,
+    )
+    return ~mask & enclosed
+
+
+def jpeg_topology_masks(
+    expected: Mask, observed: Mask, source: RGBA
+) -> tuple[Mask, Mask]:
+    """Use source color to corroborate singleton holes in a detected JPEG mask."""
+    if expected.all() or not np.all(source[..., 3] == 255):
+        return expected, observed
+    background = _opaque_background(source[~expected])
+    if background is None:
+        return expected, observed
+    # A detected single pixel only counts as a hole if it still looks like
+    # background at half the normal color-contrast tolerance.
+    unsupported = _singleton_holes(expected) & (
+        _background_distance(source, background) > 8
+    )
+    return expected | unsupported, observed | (unsupported & _singleton_holes(observed))
+
+
+def geometry(
+    expected: Mask, observed: Mask, *, topology_masks: tuple[Mask, Mask] | None = None
+) -> dict[str, float]:
     result: dict[str, float] = {}
     union = expected | observed
     if union.any():
         result["foreground_iou"] = float((expected & observed).sum() / union.sum())
     topology = True
+    topology_expected, topology_observed = topology_masks or (expected, observed)
     for name, holes in (("components", False), ("holes", True)):
-        original, original_count = _labels(expected, holes=holes)
-        candidate, candidate_count = _labels(observed, holes=holes)
+        original, original_count = _labels(topology_expected, holes=holes)
+        candidate, candidate_count = _labels(topology_observed, holes=holes)
         result[f"reference_{name}"] = original_count
         result[f"candidate_{name}"] = candidate_count
         topology &= original_count == candidate_count and _same_regions(

@@ -188,9 +188,8 @@ def grayscale_bands(
     )
 
 
-def _masked_indices(
-    rgb: Image.Image, mask: Image.Image, palette: tuple[RGB, ...]
-) -> Image.Image:
+def opaque_backdrop(rgb: Image.Image, mask: Image.Image) -> tuple[float, ...]:
+    """Require a reliably uniform color outside the detected foreground."""
     outside = ImageChops.invert(mask)
     count = outside.histogram()[255]
     if not 0 < count < rgb.width * rgb.height:
@@ -210,6 +209,14 @@ def _masked_indices(
         )
     if near.histogram(mask=outside)[255] < 0.95 * count:
         raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+    return background
+
+
+def _masked_indices(
+    rgb: Image.Image, mask: Image.Image, palette: tuple[RGB, ...]
+) -> Image.Image:
+    background = opaque_backdrop(rgb, mask)
+    limit = 16
 
     foreground: list[int] = []
     backdrop: list[int] = []

@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageCms
 
 from logo_vectorization.core import BackgroundPolicy, ErrorCode, Route
 
-from ._palette import IndexedCrop, grayscale_bands, index_crop
+from ._palette import IndexedCrop, grayscale_bands, index_crop, opaque_backdrop
 from ._protocol import Request, Response, TraceError
 
 _SVG = "http://www.w3.org/2000/svg"
@@ -110,6 +110,37 @@ def _gray_color(value: int) -> str:
     return "#" + f"{value:02x}" * 3
 
 
+def _rgb_color(color: tuple[int, int, int]) -> str:
+    r, g, b = color
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def _opaque_color_layers(
+    indexed: IndexedCrop, backdrop: tuple[float, ...]
+) -> tuple[str, Iterator[tuple[str, int, Image.Image]]]:
+    # Each layer also covers the pixels of the layers above it. Adjacent
+    # colors then blend over paint, with full opacity at their shared edges.
+    order = sorted(
+        range(len(indexed.palette)),
+        key=lambda slot: sum(
+            (value - base) ** 2
+            for value, base in zip(indexed.palette[slot], backdrop, strict=True)
+        ),
+    )
+    rank = {slot: position for position, slot in enumerate(order)}
+    layers = (
+        (
+            _rgb_color(indexed.palette[slot]),
+            255,
+            indexed.indices.point(
+                [255 if rank.get(index, 0) >= position else 0 for index in range(256)]
+            ),
+        )
+        for position, slot in enumerate(order[1:], 1)
+    )
+    return _rgb_color(indexed.palette[order[0]]), layers
+
+
 def _grayscale_layers(
     indices: Image.Image, colors: tuple[int, ...]
 ) -> Iterator[tuple[str, int, Image.Image]]:
@@ -202,24 +233,39 @@ def _trace(
     )
     colors: list[str] = []
     alpha_levels: tuple[int, ...]
-    if request.compact:
+    base_color = None
+    if request.paint == "compact":
         if mask is None or isolated.background != BackgroundPolicy.PRESERVE:
             raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
         indices, bands, background = grayscale_bands(rgba, mask)
-        colors.append(_gray_color(background))
-        ET.SubElement(
-            content,
-            "rect",
-            {"width": str(crop.width), "height": str(crop.height), "fill": colors[0]},
-        )
+        base_color = _gray_color(background)
         layers = _grayscale_layers(indices, bands)
         alpha_levels = (0, 255)
         palette_review = False
+    elif request.paint == "layered":
+        if (
+            mask is None
+            or isolated.background != BackgroundPolicy.PRESERVE
+            or rgba.getchannel("A").getextrema() != (255, 255)
+        ):
+            raise TraceError(ErrorCode.UNSUPPORTED_FEATURE)
+        backdrop = opaque_backdrop(rgba.convert("RGB"), mask)
+        indexed = index_crop(rgba, settings)
+        base_color, layers = _opaque_color_layers(indexed, backdrop)
+        alpha_levels = indexed.alpha_levels
+        palette_review = indexed.review
     else:
         indexed = index_crop(rgba, settings, mask)
         layers = _indexed_layers(indexed)
         alpha_levels = indexed.alpha_levels
         palette_review = indexed.review
+    if base_color is not None:
+        colors.append(base_color)
+        ET.SubElement(
+            content,
+            "rect",
+            {"width": str(crop.width), "height": str(crop.height), "fill": base_color},
+        )
     paths = commands = 0
     fallback = False
     command_limit = limits.max_path_segments_per_page or 250_000

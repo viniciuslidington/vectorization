@@ -22,6 +22,7 @@ from ..core.models import (
     EvaluationReference,
     Producer,
     RasterRef,
+    ReferenceKind,
     Strategy,
     VectorAsset,
 )
@@ -32,7 +33,7 @@ from ..core.outcomes import (
     QualityReport,
     QualityStatus,
 )
-from ._metrics import colors, foreground, geometry, similarity
+from ._metrics import colors, foreground, geometry, jpeg_topology_masks, similarity
 from ._svg import SvgBudgetExceeded, inspect_svg
 
 RENDERER = Producer(name="resvg", version=version("resvg-py"))
@@ -313,7 +314,21 @@ class RasterQualityEvaluator:
             if observed is not None:
                 roi |= observed
             if expected is not None and observed is not None:
-                values.update(geometry(expected, observed))
+                calibrated_topology = None
+                if (
+                    annotated is not None
+                    and reference.kind == ReferenceKind.PROXY
+                    and reference.source_ref is not None
+                    and reference.source_ref.artifact.content_type == "image/jpeg"
+                    and reference.background == BackgroundPolicy.PRESERVE
+                    and asset.strategy == Strategy.RASTER_TRACING
+                ):
+                    calibrated_topology = jpeg_topology_masks(
+                        expected, observed, ref_array
+                    )
+                values.update(
+                    geometry(expected, observed, topology_masks=calibrated_topology)
+                )
                 if expected.any() and not observed.any() or values.get("topology") == 0:
                     critical.append(issue(ErrorCode.QUALITY_GATE_FAILED))
                 _require_time(deadline)

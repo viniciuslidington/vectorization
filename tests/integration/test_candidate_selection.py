@@ -33,7 +33,7 @@ from logo_vectorization.core import (
 from logo_vectorization.pipeline import engine
 
 
-def stages(*, raster_retry=None, compact_raster=None):
+def stages(*, raster_retry=None, compact_raster=None, layered_raster=None):
     fixture = (
         Path(__file__).resolve().parents[1] / "fixtures/foundation/successful.json"
     )
@@ -46,7 +46,10 @@ def stages(*, raster_retry=None, compact_raster=None):
     (logo,) = detection.instances
     source_ref = document.pages[0].components[0].source_ref
     mask = None
-    if raster_retry is not None or compact_raster is not None:
+    if any(
+        attempt is not None
+        for attempt in (raster_retry, compact_raster, layered_raster)
+    ):
         source_ref = source_ref.model_copy(
             update={
                 "artifact": ArtifactRef(
@@ -122,6 +125,7 @@ def stages(*, raster_retry=None, compact_raster=None):
         refiner,
         raster_retry=raster_retry,
         compact_raster=compact_raster,
+        layered_raster=layered_raster,
     )
     return (
         pipeline,
@@ -223,6 +227,34 @@ def test_mask_preserving_retry_only_replaces_a_failed_baseline_with_a_pass(scena
     if scenario in {"passed", "rejected"}:
         first, second = evaluator.evaluate.call_args_list
         assert first.args[1] is second.args[1]
+
+
+@pytest.mark.parametrize("passed", [True, False])
+def test_layered_jpeg_is_approved_only_when_it_passes_the_original_reference(passed):
+    layered = Mock()
+    pipeline, evaluator, _, (baseline, alternative), fixture, source = stages(
+        layered_raster=layered
+    )
+    layered.return_value = alternative
+    evaluator.evaluate.side_effect = (
+        fixture.model_copy(
+            update={"asset_id": baseline.id, "status": QualityStatus.FAILED}
+        ),
+        fixture.model_copy(
+            update={
+                "asset_id": alternative.id,
+                "status": (QualityStatus.PASSED if passed else QualityStatus.FAILED),
+            }
+        ),
+    )
+    (outcome,) = pipeline.process(source, resolve_config()).outcomes
+    layered.assert_called_once()
+    first, second = evaluator.evaluate.call_args_list
+    assert first.args[1] is second.args[1]
+    assert outcome.asset == (alternative if passed else baseline)
+    assert outcome.status == (
+        ProcessingStatus.APPROVED if passed else ProcessingStatus.FAILED
+    )
 
 
 @pytest.mark.parametrize("critical", [True, False])
