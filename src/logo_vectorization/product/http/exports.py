@@ -6,18 +6,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from ...core import Config
+from ..application.exports import ExportAssets
+from ..application.ports import JobQueue
 from ..contracts import OUTLINE_SUFFIX, ErrorEnvelope, PrintRequest
-from ..database import DbJobs
-from ..jobs import Jobs
-from ..printing import render_job_pdf, render_outline, render_print
-from ..state import ApiError
 from .access import WorkspaceAuth
 from .payloads import download, read_model
 
 
 def build_router(
-    jobs: Jobs | DbJobs, effective: Config, workspace_key: WorkspaceAuth
+    jobs: JobQueue, exports: ExportAssets, workspace_key: WorkspaceAuth
 ) -> APIRouter:
     router = APIRouter()
 
@@ -50,17 +47,13 @@ def build_router(
         region_id: UUID,
         request: Request,
     ) -> Response:
-        svg = await run_in_threadpool(jobs.asset, key, identifier, region_id)
-        options = request.query_params.getlist("outline")
-        if len(options) > 1:
-            raise ApiError(422, "INVALID_REQUEST", "Specify one outline style.")
-        option = options[0] if options else "none"
-        outline = next((style for style in OUTLINE_SUFFIX if style == option), None)
-        if outline is None:
-            raise ApiError(422, "INVALID_REQUEST", "Invalid outline style.")
-        if outline != "none":
-            svg = await run_in_threadpool(render_outline, svg, outline, effective)
-            await run_in_threadpool(jobs.asset, key, identifier, region_id)
+        svg, outline = await run_in_threadpool(
+            exports.svg,
+            key,
+            identifier,
+            region_id,
+            request.query_params.getlist("outline"),
+        )
         return download(
             svg,
             media_type="image/svg+xml",
@@ -98,13 +91,9 @@ def build_router(
         width_mm: Annotated[int | None, Query(ge=10, le=2000)] = None,
         height_mm: Annotated[int | None, Query(ge=10, le=2000)] = None,
     ) -> Response:
-        svgs = await run_in_threadpool(jobs.pdf_assets, key, identifier)
-        if (width_mm is None) != (height_mm is None):
-            raise ApiError(422, "INVALID_REQUEST", "Specify both page dimensions.")
         pdf = await run_in_threadpool(
-            render_job_pdf, svgs, effective, width_mm or 210, height_mm or 297
+            exports.job_pdf, key, identifier, width_mm, height_mm
         )
-        await run_in_threadpool(jobs.status, key, identifier)
         return download(
             pdf,
             media_type="application/pdf",
@@ -141,12 +130,14 @@ def build_router(
         region_id: UUID,
         request: Request,
     ) -> Response:
-        svg = await run_in_threadpool(jobs.asset, key, identifier, region_id)
-        layout = await read_model(
-            request, PrintRequest, "Invalid print settings.", maximum=1024
+        output, layout = await exports.print_asset(
+            key,
+            identifier,
+            region_id,
+            lambda: read_model(
+                request, PrintRequest, "Invalid print settings.", maximum=1024
+            ),
         )
-        output = await run_in_threadpool(render_print, svg, layout, effective)
-        await run_in_threadpool(jobs.asset, key, identifier, region_id)
         return download(
             output,
             media_type={

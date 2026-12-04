@@ -15,13 +15,17 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 
 from ..core import Config
+from . import inspection
+from .application.documents import UploadDocument
+from .application.exports import ExportAssets
 from .auth import HostedSessions
 from .contracts import ErrorEnvelope, JobStart, PrintRequest, SelectionWrite
-from .database import Database, DbJobs, DbRegistry, DbSessions
+from .database import CHUNK_BYTES, Database, DbJobs, DbRegistry, DbSessions
 from .http import access, documents, exports, policy
 from .http import jobs as job_routes
 from .http.editor import mount_editor
 from .jobs import Jobs
+from .printing import SandboxPrintRenderer
 from .runtime import check_worker_sandbox, product_config
 from .state import Registry
 
@@ -129,10 +133,36 @@ def create_app(
         app, hosts=hosts, public_origin=public_origin, sessions=sessions, editor=editor
     )
     workspace_key = access.WorkspaceAuth(state)
-    app.include_router(access.build_router(sessions, state, jobs, workspace_key))
-    app.include_router(documents.build_router(state, jobs, effective, workspace_key))
-    app.include_router(job_routes.build_router(jobs, workspace_key))
-    app.include_router(exports.build_router(jobs, effective, workspace_key))
+    purge_jobs = jobs.purge if isinstance(jobs, Jobs) else None
+    upload = UploadDocument(
+        state, lambda data: inspection.inspect_document(data, effective)
+    )
+    app.include_router(
+        access.build_router(sessions, state, workspace_key, after_revoke=purge_jobs)
+    )
+    app.include_router(
+        documents.build_router(
+            state,
+            upload,
+            workspace_key,
+            max_input_bytes=effective.limits.max_input_bytes,
+            chunk_bytes=CHUNK_BYTES,
+            chunks=state if isinstance(state, DbRegistry) else None,
+            after_delete=purge_jobs,
+        )
+    )
+    app.include_router(
+        job_routes.build_router(
+            jobs,
+            workspace_key,
+            advance=jobs.advance if isinstance(jobs, DbJobs) else None,
+        )
+    )
+    app.include_router(
+        exports.build_router(
+            jobs, ExportAssets(jobs, SandboxPrintRenderer(effective)), workspace_key
+        )
+    )
     if editor is not None:
         mount_editor(app, editor)
     return app

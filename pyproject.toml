@@ -12,6 +12,7 @@ logo-vectorize-api = "logo_vectorization.product.api:main"
 
 [project.optional-dependencies]
 product = [
+    "anyio>=4,<5",
     "fastapi>=0.115,<1",
     "psycopg[binary]>=3.2,<4",
     "typst>=0.15,<0.16",

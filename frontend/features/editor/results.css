@@ -48,6 +48,7 @@
 .print-export h3 { margin: 0; scroll-margin-top: 1rem; }
 .print-fields { display: flex; flex-wrap: wrap; gap: .5rem; }
 .print-fields label { display: grid; min-width: 0; gap: .25rem; }
+.print-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; width: min(100%, 14.5rem); }
 .print-number { width: 7rem; }
 .print-error { color: var(--danger); }
 .print-preview { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--accent-pale); }

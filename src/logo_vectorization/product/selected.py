@@ -27,8 +27,8 @@ from ..detection import RASTER_FRAME_METHOD
 from ..evaluation._svg import inspect_svg
 from ..ingestion import MemoryArtifactStore
 from ..pipeline import baseline_pipeline
+from .application.document_state import Inspected
 from .contracts import Region, Selection
-from .state import Inspected
 
 _INVENTORY = TypeAdapter(tuple[VisualComponent, ...])
 _JOB_STORE_CAP = 72 * 1024**2

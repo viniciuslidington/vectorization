@@ -19,9 +19,10 @@ from ..core import (
     StageError,
     digest_bytes,
 )
+from .application.document_state import Inspected
+from .application.errors import ApiError
 from .contracts import JobStatus, JobView, Region, RegionResult, Selection
 from .selected import ProcessedRegion, process_region
-from .state import ApiError, Inspected
 
 ACTIVE_STATUSES = {JobStatus.QUEUED, JobStatus.RUNNING}
 DELIVERABLE_STATUSES = {JobStatus.COMPLETED, JobStatus.PARTIAL}

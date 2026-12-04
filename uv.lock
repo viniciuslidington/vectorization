@@ -256,6 +256,7 @@ isolation = [
     { name = "pymupdf" },
 ]
 product = [
+    { name = "anyio" },
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary"] },
     { name = "typst" },
@@ -278,6 +279,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", marker = "extra == 'product'", specifier = ">=4,<5" },
     { name = "fastapi", marker = "extra == 'product'", specifier = ">=0.115,<1" },
     { name = "numpy", marker = "extra == 'evaluation'", specifier = ">=2.2,<3" },
     { name = "pillow", marker = "extra == 'detection'", specifier = ">=12,<14" },

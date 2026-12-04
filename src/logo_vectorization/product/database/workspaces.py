@@ -1,22 +1,20 @@
 """Shared, expiring state for the hosted FastAPI deployment."""
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from functools import partial
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 import psycopg
+from anyio.to_thread import run_sync
 from pydantic import TypeAdapter
 
 from ...core import DetectionResult, Document, digest_bytes
 from ...ingestion import MemoryArtifactStore
+from ..application.document_state import Inspected, StoredDocument
+from ..application.errors import ApiError, _missing, _unauthorized
 from ..contracts import DocumentView, Selection, SelectionWrite, WorkspaceAccess
-from ..state import (
-    ApiError,
-    Inspected,
-    StoredDocument,
-    _missing,
-    _unauthorized,
-)
 from .connection import Database
 
 CHUNK_BYTES = 4 * 1024**2
@@ -109,6 +107,16 @@ class DbRegistry:
             db.execute(
                 "DELETE FROM vec_upload WHERE id=%s AND owner=%s", (identifier, key)
             )
+
+    @asynccontextmanager
+    async def open_upload(
+        self, key: str
+    ) -> AsyncIterator[Callable[[Inspected], DocumentView]]:
+        slot = await run_sync(self.reserve_upload, key)
+        try:
+            yield partial(self.add, key, upload_id=slot)
+        finally:
+            await run_sync(self.discard_upload, key, slot)
 
     def add(self, key: str, inspected: Inspected, *, upload_id: UUID) -> DocumentView:
         with self.database.connect() as db:

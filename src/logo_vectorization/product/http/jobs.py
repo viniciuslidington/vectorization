@@ -1,19 +1,24 @@
 """Submission, progress and cancellation of vectorization jobs."""
 
+from collections.abc import Callable
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
+from ..application.ports import JobQueue
 from ..contracts import JobStart, JobView
-from ..database import DbJobs
-from ..jobs import Jobs
 from .access import WorkspaceAuth
 from .payloads import read_model
 
 
-def build_router(jobs: Jobs | DbJobs, workspace_key: WorkspaceAuth) -> APIRouter:
+def build_router(
+    jobs: JobQueue,
+    workspace_key: WorkspaceAuth,
+    *,
+    advance: Callable[[str, UUID], bool] | None = None,
+) -> APIRouter:
     router = APIRouter()
 
     @router.post(
@@ -62,14 +67,14 @@ def build_router(jobs: Jobs | DbJobs, workspace_key: WorkspaceAuth) -> APIRouter
         jobs.delete(key, identifier)
         return Response(status_code=204)
 
-    if isinstance(jobs, DbJobs):
-        queue = jobs
+    if advance is not None:
+        advance_queue = advance
 
         @router.post("/v1/jobs/{identifier}/advance")
         def advance_job(
             key: Annotated[str, Depends(workspace_key)], identifier: UUID
         ) -> JobView:
-            queue.advance(key, identifier)
-            return queue.status(key, identifier)
+            advance_queue(key, identifier)
+            return jobs.status(key, identifier)
 
     return router

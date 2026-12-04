@@ -41,6 +41,7 @@ for (let i = 0; i < args.length; i += 1) {
   } else if (args[i] === "--help" || args[i] === "-h") {
     console.log(
       "Usage: node scripts/dev.mjs [--neon] [--port PORT]\n" +
+        "Use --frontend-only to connect to a separately running FastAPI server.\n" +
         "Env overrides: DEV_PORT (default 3000), NEXT_PORT (default 3001), API_PORT (default 8765)",
     );
     process.exit(0);
@@ -48,9 +49,10 @@ for (let i = 0; i < args.length; i += 1) {
 }
 
 const useNeon = args.includes("--neon");
+const frontendOnly = args.includes("--frontend-only");
 const apiEnv = { ...process.env };
 const webEnv = { ...process.env };
-if (useNeon) {
+if (useNeon && !frontendOnly) {
   const envPath = path.join(repoRoot, ".env.local");
   let databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
@@ -65,6 +67,8 @@ if (useNeon) {
     process.exit(1);
   }
   apiEnv.DATABASE_URL = databaseUrl;
+}
+if (useNeon) {
   delete webEnv.DATABASE_URL;
   webEnv.NEXT_PUBLIC_VECTORIZATION_ENV = "development";
 }
@@ -109,7 +113,9 @@ async function resolvePort(envValue, preferred, name) {
 
 const devPort = parsePort(cliPort ?? process.env.DEV_PORT, 3000, "DEV_PORT");
 const nextPort = await resolvePort(process.env.NEXT_PORT, 3001, "NEXT_PORT");
-const apiPort = await resolvePort(process.env.API_PORT, 8765, "API_PORT");
+const apiPort = frontendOnly
+  ? parsePort(process.env.API_PORT, 8765, "API_PORT")
+  : await resolvePort(process.env.API_PORT, 8765, "API_PORT");
 
 const allowedOrigins = new Set([
   `http://127.0.0.1:${devPort}`,
@@ -270,10 +276,10 @@ server.listen(devPort, "127.0.0.1", () => {
   console.log(
     `\nLocal dev proxy: http://127.0.0.1:${devPort}\n` +
       `  Frontend (Next.js HMR): http://127.0.0.1:${nextPort}\n` +
-      `  Backend (FastAPI reload): http://127.0.0.1:${apiPort}\n`,
+      `  Backend (${frontendOnly ? "external FastAPI" : "FastAPI reload"}): http://127.0.0.1:${apiPort}\n`,
   );
 
-  startProcess(
+  if (!frontendOnly) startProcess(
     "api",
     "uv",
     [

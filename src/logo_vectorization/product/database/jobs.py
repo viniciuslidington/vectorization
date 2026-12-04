@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import psycopg
 
 from ...core import Config
+from ..application.errors import ApiError, _missing
 from ..contracts import JobStatus, JobView, RegionResult, Selection
 from ..job_model import (
     ACTIVE_STATUSES,
@@ -19,7 +20,6 @@ from ..job_model import (
     run_region,
     validate_idempotency_key,
 )
-from ..state import ApiError, _missing
 from .workspaces import DbRegistry, lock_admission, workspace_owner
 
 

@@ -3,7 +3,7 @@
 from ..core import Config
 from ..ingestion import MemoryArtifactStore
 from ..pipeline import baseline_pipeline
-from .state import Inspected
+from .application.document_state import Inspected
 
 _STORE_BUDGET = 48 * 1024**2
 

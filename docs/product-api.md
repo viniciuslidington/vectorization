@@ -28,9 +28,11 @@ The service publishes its request and response schemas at `/openapi.json`. Reque
 
 ## Backend modules
 
-The [application factory](../src/logo_vectorization/product/api.py) selects the storage backend and registers the FastAPI routers. Add endpoints to the matching module in [http/](../src/logo_vectorization/product/http/): access and sessions, documents, jobs, or exports. Document inspection lives in [inspection.py](../src/logo_vectorization/product/inspection.py).
+Start in [application/](../src/logo_vectorization/product/application/) to read the editor's workflows. [documents.py](../src/logo_vectorization/product/application/documents.py) reserves an upload, reads the supplied bytes, calls the inspector and publishes the result. [document_state.py](../src/logo_vectorization/product/application/document_state.py) contains the shared selection rules. [exports.py](../src/logo_vectorization/product/application/exports.py) checks access to approved assets and coordinates rendering.
 
-Both queue implementations use [job_model.py](../src/logo_vectorization/product/job_model.py) for submission rules, region processing, and result publication. The [in-memory queue](../src/logo_vectorization/product/jobs.py) schedules local jobs. The [database package](../src/logo_vectorization/product/database/) contains the PostgreSQL adapters for workspaces, documents, sessions, and jobs. The [worker](../src/logo_vectorization/product/worker.py) advances database-backed jobs independently of HTTP requests.
+Follow [ports.py](../src/logo_vectorization/product/application/ports.py) to see which operations each storage and queue implementation provides. The [application factory](../src/logo_vectorization/product/api.py) connects the [HTTP routes](../src/logo_vectorization/product/http/) to the in-memory [document registry](../src/logo_vectorization/product/state.py) and [job queue](../src/logo_vectorization/product/jobs.py), or to their [PostgreSQL equivalents](../src/logo_vectorization/product/database/). HTTP routes handle authentication credentials, request parsing, status codes and response headers.
+
+Both queues share [job_model.py](../src/logo_vectorization/product/job_model.py) for submission rules, region processing and result publication. The [production worker](../src/logo_vectorization/product/worker.py) consumes PostgreSQL jobs independently of HTTP requests. The [document inspector](../src/logo_vectorization/product/inspection.py) and [region processor](../src/logo_vectorization/product/selected.py) connect the editor to the vectorization engine.
 
 ## Browser editor
 

@@ -10,8 +10,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ...core import ErrorCode, StageError
+from ..application.errors import ApiError
 from ..auth import HostedSessions
-from ..state import ApiError
 
 _PUBLIC_PATHS = frozenset(
     {

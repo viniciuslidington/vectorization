@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from starlette.requests import ClientDisconnect
 
-from ..state import ApiError
+from ..application.errors import ApiError
 
 JSON_LIMIT = 128 * 1024
 

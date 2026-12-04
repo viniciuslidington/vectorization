@@ -10,13 +10,13 @@ from time import monotonic
 
 from .._local_worker import worker_command
 from ..core import Config
+from .application.errors import ApiError
 from .contracts import (
     OUTLINE_BUDGET_EXIT,
     STANDARD_PRINT_PIXELS,
     OutlineStyle,
     PrintRequest,
 )
-from .state import ApiError
 
 _RENDER_SLOT = BoundedSemaphore(1)
 _MAX_OUTPUT_BYTES = 128 * 1024**2
@@ -148,3 +148,19 @@ def render_job_pdf(
     with _render_slot():
         deadline = monotonic() + min(120, config.limits.max_instance_seconds)
         return _render(svgs, layout, config, deadline)
+
+
+class SandboxPrintRenderer:
+    """Render through the existing isolated print worker."""
+
+    def __init__(self, config: Config) -> None:
+        self._config = config
+
+    def outline(self, svg: bytes, style: OutlineStyle) -> bytes:
+        return render_outline(svg, style, self._config)
+
+    def print(self, svg: bytes, layout: PrintRequest) -> bytes:
+        return render_print(svg, layout, self._config)
+
+    def pdf(self, svgs: tuple[bytes, ...], width_mm: int, height_mm: int) -> bytes:
+        return render_job_pdf(svgs, self._config, width_mm, height_mm)

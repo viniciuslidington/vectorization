@@ -19,17 +19,17 @@ export function PrintPageSizeFields({ size, label, busy, hint, change }: {
         <option value="custom">Personalizado</option>
       </Select>
     </label>
-    {size.paper === "custom" && <>
-      <label className="caption-4 print-number">Largura em cm
+    {size.paper === "custom" && <div className="print-dimensions">
+      <label className="caption-4">Largura em cm
         <OutlinedInput type="number" value={size.width} disabled={busy} error={!isPrintDimension(millimeters(size.width))}
           inputProps={{ min: 1, max: 200, step: 0.1, "aria-describedby": hint }}
           onChange={(event) => change({ ...size, width: event.target.value })} />
       </label>
-      <label className="caption-4 print-number">Altura em cm
+      <label className="caption-4">Altura em cm
         <OutlinedInput type="number" value={size.height} disabled={busy} error={!isPrintDimension(millimeters(size.height))}
           inputProps={{ min: 1, max: 200, step: 0.1, "aria-describedby": hint }}
           onChange={(event) => change({ ...size, height: event.target.value })} />
       </label>
-    </>}
+    </div>}
   </>;
 }

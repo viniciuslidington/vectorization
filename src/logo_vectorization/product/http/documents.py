@@ -1,26 +1,28 @@
 """Document uploads, previews and editable selections."""
 
+from collections.abc import Callable
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from ...core import Config
-from .. import inspection
+from ..application.documents import UploadDocument
+from ..application.ports import ChunkStore, DocumentStore
 from ..contracts import DocumentView, Selection, SelectionWrite
-from ..database import CHUNK_BYTES, DbJobs, DbRegistry
-from ..jobs import Jobs
-from ..state import Registry
 from .access import WorkspaceAuth
 from .payloads import download, read_body, read_model
 
 
 def build_router(
-    state: Registry | DbRegistry,
-    jobs: Jobs | DbJobs,
-    effective: Config,
+    state: DocumentStore,
+    upload_document: UploadDocument,
     workspace_key: WorkspaceAuth,
+    *,
+    max_input_bytes: int,
+    chunk_bytes: int,
+    chunks: ChunkStore | None = None,
+    after_delete: Callable[[], None] | None = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -41,33 +43,12 @@ def build_router(
     async def upload(
         key: Annotated[str, Depends(workspace_key)], request: Request
     ) -> DocumentView:
-        if isinstance(state, DbRegistry):
-            slot = await run_in_threadpool(state.reserve_upload, key)
-            try:
-                data = await read_body(
-                    request,
-                    effective.limits.max_input_bytes,
-                    "application/octet-stream",
-                )
-                inspected = await run_in_threadpool(
-                    inspection.inspect_document, data, effective
-                )
-                return await run_in_threadpool(
-                    state.add, key, inspected, upload_id=slot
-                )
-            finally:
-                await run_in_threadpool(state.discard_upload, key, slot)
-        with state.upload_slot(key):
-            data = await read_body(
-                request, effective.limits.max_input_bytes, "application/octet-stream"
-            )
-            inspected = await run_in_threadpool(
-                inspection.inspect_document, data, effective
-            )
-            return state.add(key, inspected)
+        return await upload_document(
+            key, lambda: read_body(request, max_input_bytes, "application/octet-stream")
+        )
 
-    if isinstance(state, DbRegistry):
-        shared = state
+    if chunks is not None:
+        shared = chunks
 
         @router.post("/v1/uploads", status_code=201)
         def reserve_upload(
@@ -82,14 +63,14 @@ def build_router(
             index: int,
             request: Request,
         ) -> Response:
-            data = await read_body(request, CHUNK_BYTES, "application/octet-stream")
+            data = await read_body(request, chunk_bytes, "application/octet-stream")
             await run_in_threadpool(
                 shared.put_chunk,
                 key,
                 identifier,
                 index,
                 data,
-                effective.limits.max_input_bytes,
+                max_input_bytes,
             )
             return Response(status_code=204)
 
@@ -99,12 +80,7 @@ def build_router(
             identifier: UUID,
             parts: Annotated[int, Query(ge=1)],
         ) -> DocumentView:
-            return shared.complete_upload(
-                key,
-                identifier,
-                parts,
-                lambda data: inspection.inspect_document(data, effective),
-            )
+            return upload_document.complete(shared, key, identifier, parts)
 
         @router.delete("/v1/uploads/{identifier}", status_code=204)
         def discard_upload(
@@ -124,8 +100,8 @@ def build_router(
         key: Annotated[str, Depends(workspace_key)], identifier: UUID
     ) -> Response:
         state.delete(key, identifier)
-        if isinstance(jobs, Jobs):
-            jobs.purge()
+        if after_delete is not None:
+            after_delete()
         return Response(status_code=204)
 
     @router.get("/v1/documents/{identifier}/pages/{index}/preview")

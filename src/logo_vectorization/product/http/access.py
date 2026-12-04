@@ -1,5 +1,6 @@
 """Workspace bearer authentication and browser session endpoints."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -7,11 +8,10 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from ..application.errors import ApiError
+from ..application.ports import WorkspaceStore
 from ..auth import HostedSessions, LoginRequest
 from ..contracts import WorkspaceAccess
-from ..database import DbJobs, DbRegistry
-from ..jobs import Jobs
-from ..state import ApiError, Registry
 from .payloads import read_model
 
 _bearer = HTTPBearer(auto_error=False)
@@ -19,7 +19,7 @@ _bearer = HTTPBearer(auto_error=False)
 
 @dataclass(eq=False)
 class WorkspaceAuth:
-    registry: Registry | DbRegistry
+    registry: WorkspaceStore
 
     def __call__(
         self,
@@ -32,9 +32,10 @@ class WorkspaceAuth:
 
 def build_router(
     sessions: HostedSessions | None,
-    state: Registry | DbRegistry,
-    jobs: Jobs | DbJobs,
+    state: WorkspaceStore,
     workspace_key: WorkspaceAuth,
+    *,
+    after_revoke: Callable[[], None] | None = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -77,8 +78,8 @@ def build_router(
     @router.delete("/v1/workspace", status_code=204)
     def revoke_workspace(key: Annotated[str, Depends(workspace_key)]) -> Response:
         state.revoke(key)
-        if isinstance(jobs, Jobs):
-            jobs.purge()
+        if after_revoke is not None:
+            after_revoke()
         return Response(status_code=204)
 
     return router
