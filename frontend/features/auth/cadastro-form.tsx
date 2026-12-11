@@ -56,7 +56,7 @@ export function CadastroForm() {
       await register.mutateAsync({
         email: email.trim(),
         password,
-        display_name: displayName.trim() || undefined,
+        display_name: displayName.trim(),
         terms_accepted: true,
       });
       router.replace(safeReturnTo);

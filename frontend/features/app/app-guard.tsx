@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { appCopy } from "../../content/app.pt-BR";
 import { authCopy } from "../../content/auth.pt-BR";
 import { V2ApiError } from "../../lib/api/client";
+import { useUsage } from "../../lib/api/hooks";
 import { buildLoginRedirectUrl } from "../../lib/api/redirect";
 import { useLogout, useResendVerification, useSession } from "../../lib/api/session";
 import { AppShell } from "../../ui/AppShell";
@@ -21,6 +22,7 @@ export function AppGuard({ children }: { children: ReactNode }) {
   const isDevShowcase = pathname.startsWith("/app/dev");
 
   const session = useSession({ enabled: !isDevShowcase });
+  const usage = useUsage({ enabled: !isDevShowcase && Boolean(session.data?.authenticated) });
   const logout = useLogout();
   const resend = useResendVerification();
   const { showToast } = useToast();
@@ -141,7 +143,11 @@ export function AppGuard({ children }: { children: ReactNode }) {
   return (
     <AppShell
       user={{ email: user.email, displayName: user.display_name }}
-      usage={{ label: appCopy.home.usageRegionsLabel, used: 0, limit: 50 }}
+      usage={{
+        label: appCopy.home.usageRegionsLabel,
+        used: usage.data?.regions_used ?? 0,
+        limit: usage.data?.regions_limit ?? 50,
+      }}
       banner={unverifiedBanner}
       signingOut={logout.isPending}
       onSignOut={async () => {

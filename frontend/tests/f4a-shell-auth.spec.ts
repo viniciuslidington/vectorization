@@ -35,6 +35,112 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
 
   await mountStaticExport(page);
 
+  await page.route(/\/v2\/me(\/usage)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/v2/me/usage") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          plan: "free",
+          period: "202612",
+          resets_at: "2027-01-01T00:00:00Z",
+          regions_used: 0,
+          regions_limit: 50,
+          storage_bytes_used: 0,
+          storage_bytes_limit: 209715200,
+          max_file_bytes: 26214400,
+          max_pages: 20,
+          max_print_dpi: 300,
+          print_exports_require_verified_email: true,
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "usr-1",
+        email: "ana@grafica.example",
+        display_name: "Ana Paula",
+        email_verified: state.emailVerified,
+        has_password: true,
+        providers: [],
+        status: "active",
+        terms_version: "2026-01",
+        accepted_at: "2026-01-01T00:00:00Z",
+        created_at: "2026-01-01T00:00:00Z",
+        last_login_at: "2026-01-01T00:00:00Z",
+      }),
+    });
+  });
+
+  await page.route(/\/v2\/projects(\/.*)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/v2/projects") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ items: [], next_cursor: null }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "proj-1",
+        name: "Projeto (proj-1)",
+        document_count: 0,
+        asset_count: 0,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        documents: [],
+        assets: [],
+        jobs: [],
+      }),
+    });
+  });
+
+  await page.route(/\/v2\/assets/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [], next_cursor: null }),
+    });
+  });
+
+  await page.route(/\/v2\/documents\//, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/selection")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ revision: 0, actor: null, regions: [] }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "doc-1",
+        project_id: "proj-1",
+        filename_display: "Editor de vetorização (doc-1)",
+        source_format: "png",
+        size_bytes: 1024,
+        sha256: "abc",
+        status: "ready",
+        page_count: 1,
+        pages: [],
+        candidate_count: 0,
+        selection: { revision: 0, actor: null, regions: [] },
+        created_at: "2026-01-01T00:00:00Z",
+      }),
+    });
+  });
+
   await page.route("**/v2/auth/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -315,11 +421,13 @@ test("redirects unauthenticated /app visits and navigates authenticated /app/* s
 
   for (const routeInfo of appRoutes) {
     await page.goto(routeInfo.url);
-    await expect(page.getByRole("heading", { name: routeInfo.heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: routeInfo.heading, exact: true })).toBeVisible();
     await assertNoSeriousA11yViolations(page, routeInfo.url);
   }
 
-  // Collapse desktop sidebar
+  // Ensure heading check matches Conta exact
+  await page.goto("/app/conta");
+  await expect(page.getByRole("heading", { name: "Conta", exact: true })).toBeVisible();
   await page.goto("/app");
   const collapseBtn = page.getByRole("button", { name: "Recolher barra lateral" });
   await collapseBtn.click();
@@ -343,6 +451,112 @@ test("redirects unauthenticated /app visits and navigates authenticated /app/* s
 
 test("renders legal and pricing pages cleanly with zero serious/critical axe violations", async ({ page }) => {
   await mountStaticExport(page);
+
+  await page.route(/\/v2\/me(\/usage)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/v2/me/usage") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          plan: "free",
+          period: "202612",
+          resets_at: "2027-01-01T00:00:00Z",
+          regions_used: 0,
+          regions_limit: 50,
+          storage_bytes_used: 0,
+          storage_bytes_limit: 209715200,
+          max_file_bytes: 26214400,
+          max_pages: 20,
+          max_print_dpi: 300,
+          print_exports_require_verified_email: true,
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "usr-1",
+        email: "ana@grafica.example",
+        display_name: "Ana Paula",
+        email_verified: true,
+        has_password: true,
+        providers: [],
+        status: "active",
+        terms_version: "2026-01",
+        accepted_at: "2026-01-01T00:00:00Z",
+        created_at: "2026-01-01T00:00:00Z",
+        last_login_at: "2026-01-01T00:00:00Z",
+      }),
+    });
+  });
+
+  await page.route(/\/v2\/projects(\/.*)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/v2/projects") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ items: [], next_cursor: null }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "proj-1",
+        name: "Projeto (proj-1)",
+        document_count: 0,
+        asset_count: 0,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        documents: [],
+        assets: [],
+        jobs: [],
+      }),
+    });
+  });
+
+  await page.route(/\/v2\/assets/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [], next_cursor: null }),
+    });
+  });
+
+  await page.route(/\/v2\/documents\//, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/selection")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ revision: 0, actor: null, regions: [] }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "doc-1",
+        project_id: "proj-1",
+        filename_display: "Editor de vetorização (doc-1)",
+        source_format: "png",
+        size_bytes: 1024,
+        sha256: "abc",
+        status: "ready",
+        page_count: 1,
+        pages: [],
+        candidate_count: 0,
+        selection: { revision: 0, actor: null, regions: [] },
+        created_at: "2026-01-01T00:00:00Z",
+      }),
+    });
+  });
 
   const publicRoutes = [
     { url: "/termos", heading: "Termos de uso" },

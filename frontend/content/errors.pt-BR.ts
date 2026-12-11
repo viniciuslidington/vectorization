@@ -1,58 +1,23 @@
+import type { components } from "../lib/api/openapi";
+
+export type OpenApiErrorCode = components["schemas"]["ErrorCode"];
+
 export type ApiErrorCode =
-  // SPEC-13 Identity & Auth
-  | "AUTH_REQUIRED"
-  | "TOKEN_EXPIRED"
-  | "SESSION_REVOKED"
-  | "INVALID_CREDENTIALS"
-  | "EMAIL_TAKEN"
-  | "EMAIL_NOT_VERIFIED"
-  | "INVALID_TOKEN"
+  | OpenApiErrorCode
+  // Extra domain & client fallbacks
   | "TOKEN_USED"
   | "TOKEN_EXPIRED_LINK"
-  | "OAUTH_ERROR"
-  | "OAUTH_UNAVAILABLE"
   | "OAUTH_EMAIL_UNVERIFIED"
   | "PASSWORD_REQUIRED"
-  | "OAUTH_UNLINK_FORBIDDEN"
-  | "INVITE_REQUIRED"
-  | "SIGNUP_CLOSED"
-  | "DISPOSABLE_EMAIL"
   | "ACCOUNT_DISABLED"
   | "ACCOUNT_PENDING_DELETION"
-  | "WEAK_PASSWORD"
-  // SPEC-14 Platform & Common
-  | "INTERNAL_ERROR"
-  | "ORIGIN_REJECTED"
-  | "CSRF_REJECTED"
-  | "QUOTA_EXCEEDED"
-  | "RATE_LIMITED"
-  | "NOT_FOUND"
-  | "INVALID_REQUEST"
-  | "MEDIA_TYPE"
-  | "TIMEOUT"
-  // SPEC-15 Library & Storage
-  | "REVISION_CONFLICT"
-  | "INVALID_SELECTION"
-  | "LIMIT_EXCEEDED"
-  | "UNSUPPORTED_FEATURE"
-  | "INVALID_INPUT"
-  | "UPLOAD_INCOMPLETE"
-  | "UPLOAD_HASH_MISMATCH"
-  | "DOCUMENT_ARCHIVED"
-  | "STORAGE_QUOTA_EXCEEDED"
-  // SPEC-16 Processing & Delivery
-  | "QUEUE_FULL"
-  | "WORKER_LOST"
   | "EXPORT_FAILED"
-  | "PRINT_FAILED"
-  | "OUTLINE_FAILED"
+  | "EXPORT_IN_PROGRESS"
   | "CAPACITY"
   | "JOB_NOT_CANCELLABLE"
-  // Core Engine (contracts.json)
   | "DETECTION_AMBIGUOUS"
   | "EXTRACTION_FAILED"
   | "QUALITY_GATE_FAILED"
-  // Legacy / Client fallbacks
   | "INVALID_ACCESS_KEY"
   | "UNAUTHORIZED"
   | "LOGIN_REQUIRED"
@@ -106,8 +71,11 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
 
   // SPEC-16
   QUEUE_FULL: "Você já tem muitos processamentos na fila. Aguarde um deles terminar.",
+  INVALID_IDEMPOTENCY_KEY: "Identificador de requisição inválido. Tente novamente.",
+  IDEMPOTENCY_CONFLICT: "Esta operação já foi enviada com outros parâmetros.",
   WORKER_LOST: "O processamento foi interrompido por uma falha temporária. Tente novamente.",
   EXPORT_FAILED: "Não foi possível gerar o arquivo de exportação. Tente novamente.",
+  EXPORT_IN_PROGRESS: "A exportação ainda está em andamento. Aguarde alguns instantes.",
   PRINT_FAILED: "Não foi possível gerar o arquivo para impressão.",
   OUTLINE_FAILED: "Não foi possível preparar o contorno. Tente novamente ou selecione Sem contorno.",
   CAPACITY: "O servidor está ocupado no momento. Aguarde alguns segundos e tente novamente.",

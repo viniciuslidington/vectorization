@@ -7,6 +7,8 @@
     "dev:neon": "node ../scripts/dev.mjs --neon",
     "build": "next build --webpack",
     "typecheck": "tsc --noEmit",
+    "gen:api": "node scripts/gen-api.mjs",
+    "check:api": "node scripts/gen-api.mjs --check",
     "test": "playwright test"
   },
   "dependencies": {
@@ -29,6 +31,7 @@
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.9"
   }
 }

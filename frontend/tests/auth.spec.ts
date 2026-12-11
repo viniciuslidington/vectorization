@@ -392,7 +392,7 @@ test.describe("Real FastAPI + Postgres + ConsoleMailer auth flow (SPEC-13 §6)",
 
     // 7. Logout-all
     await page.goto(`${proxyOrigin}/app/conta`);
-    await expect(page.getByRole("heading", { name: "Conta" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Conta", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Sair de todos os dispositivos" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();

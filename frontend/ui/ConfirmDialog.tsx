@@ -8,6 +8,7 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import TextField from "@mui/material/TextField";
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 import { uiCopy } from "../content/ui.pt-BR";
 
 export function ConfirmDialog({
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   confirmMatchLabel,
   onCancel,
   onConfirm,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -34,6 +36,7 @@ export function ConfirmDialog({
   confirmMatchLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
+  children?: ReactNode;
 }) {
   const [typed, setTyped] = useState("");
   const titleId = useId();
@@ -68,6 +71,7 @@ export function ConfirmDialog({
             autoFocus
           />
         ) : null}
+        {children}
       </DialogContent>
       <DialogActions sx={{ px: 6, pb: 5, gap: 2 }}>
         <Button
