@@ -18,7 +18,17 @@ Normative keywords MUST / SHOULD / MAY express proposed mandatory, recommended a
 | [SPEC-09](SPEC-09-advanced.md) | M09 | AI research and experiments |
 | [SPEC-10](SPEC-10-product.md) | M10 | API and product experience |
 | [SPEC-11](SPEC-11-security.md) | all | Input security and licensing |
+| [SPEC-12](SPEC-12-logo-outline.md) | product | Logo outlines |
+| [SPEC-13](SPEC-13-identity.md) | product web (F1) | Identity, JWT + cookie sessions, Google sign-in |
+| [SPEC-14](SPEC-14-backend-architecture.md) | product web (F0–F3) | Modular monolith, settings, migrations, `/v2` API |
+| [SPEC-15](SPEC-15-library-storage.md) | product web (F2) | Persistent library, object storage, retention, quotas |
+| [SPEC-16](SPEC-16-processing-delivery.md) | product web (F3) | Multi-user queue and asynchronous exports |
+| [SPEC-17](SPEC-17-frontend-ux.md) | product web (F4) | Frontend architecture, UI and UX |
+| [SPEC-18](SPEC-18-infrastructure.md) | product web (F0, F5) | Hosting, environments, CI/CD |
+| [SPEC-19](SPEC-19-launch-readiness.md) | product web (F0, F5) | Licensing, privacy, abuse, operations |
 
 Read the corresponding existing tasks/Mxx file before implementation. Do not implement other agents' ownership. M00 must settle public contracts first. M07 can start after M00 in parallel with ingestion/detection/isolation. M04 and M05 can start in parallel after M03. M08 waits for M03/M04/M05/M07; M06 is optional for baseline; M09 and M10 follow M08.
 
 Every PR references requirement IDs, tests, actual evidence, dependency commit, and remaining limitations. No evidence = no completed gate. Update docs/PROJECT_STATE.md through integrator review.
+
+SPEC-13 to SPEC-19 are written in Portuguese and follow the [product roadmap](../docs/product/01-roadmap.md).
