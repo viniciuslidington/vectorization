@@ -17,6 +17,11 @@ This file records the current implementation and verified handoff evidence. See 
 | M10 | implemented and verified locally | [Local editor and API](product-api.md). Browser acceptance passed on synthetic inputs. Hosted CI and production security/load review are pending. |
 | SPEC-11 | local controls implemented | [Security verification](security.md) and [ADR-006](adr/ADR-006-local-worker-security.md). The focused sandbox and ingestion limits passed in an x86-64 Linux guest. Hosted CI and deployment review remain open. |
 | F0 | implemented and verified locally | [F0 handoff](#f0-handoff) at `6eb60e3`. Next: F1 and parallel F4a. |
+| F1 | implemented and verified locally | [F1 & F4a handoff](#f1--f4a-handoff) at `c90803e` / `052d049`. Next: F2. |
+| F2 | implemented and verified locally | [F2 handoff](#f2-handoff) at `376c8a5`. Next: F3. |
+| F3 | implemented and verified locally | [F3 handoff](#f3-handoff) at `2cc0c20`. Next: F4b. |
+| F4a | implemented and verified locally | [F1 & F4a handoff](#f1--f4a-handoff) at `57ea1ca` / `01d0e70`. Next: F4b. |
+| F4b | implemented and verified locally | [F4b handoff](#f4b-handoff) at `ec21e62` / `84db951` / `bd51822`. Deferred: F5 launch readiness. |
 
 ## Evidence available
 Visual inspection: four distinct logos in tennis.pdf. Parser inspection: one page, dimensions 17007.873 x 4251.968 pt, rotation 0, 252 drawing records, zero reported displayed raster images, no extractable text. The following handoffs record the subsequent extraction and synthetic benchmark results. The original PDF and its outputs remain local.
@@ -299,6 +304,74 @@ The local plate exported at A2 as 9,921 × 14,031 pixels with 600 DPI and transp
 - **Blockers:** None for F1/F4a (note: `.github/workflows/ci.yml` runs `ruff format --check .`, which hits the 2 pre-existing markdown files under ruff >=0.17).
 - **ADRs:** Existing ADRs apply; none added in F0.
 - **Next target:** `F1` + parallel `F4a`.
+
+## F1 & F4a handoff
+
+- **Date:** 2026-12-11
+- **Target:** F1 — Identidade ([SPEC-13](../specs/SPEC-13-identity.md)) & F4a — Design system e app shell ([SPEC-17](../specs/SPEC-17-frontend-ux.md))
+- **Commit:** F1 merge `c90803e` (`6a047bd`), contract fix `052d049`; F4a `57ea1ca`, contract/E2E alignment `01d0e70`
+- **Changed contracts:** Added `/v2` identity routes (`POST /v2/auth/register`, `login`, `logout`, `logout-all`, `refresh`, `verify-email`, `forgot-password`, `reset-password`, Google OIDC+PKCE, `GET/PATCH /v2/me`), `0002_identity` migration (`users`, `oauth_accounts`, `auth_sessions`, `auth_tokens`, `auth_attempts`), cookie JWT with refresh rotation and reuse detection, CSRF/CORS/rate limiting, `AUTH_MODE=accounts`, and `ERROR_TABLE` codes (`SIGNUP_CLOSED`, `OAUTH_UNLINK_FORBIDDEN`, `OAUTH_UNAVAILABLE`, `OAUTH_ERROR`). Added F4a design tokens, app shell, SEO landing, `/entrar`, `/cadastro`, `/recuperar-senha`, `/redefinir-senha`, `/verificar-email`, and HTTP client auto-refresh.
+- **Tests and actual results:**
+  - `VECTORIZATION_TEST_DATABASE_URL=postgresql://vectorization:dev-only@127.0.0.1:5432/vectorization uv run --locked --all-extras pytest -q`: 357 passed, 11 warnings in 137.31s.
+  - `uv run --locked ruff check .`: All checks passed.
+  - `uv run --locked ruff format --check src tests`: 160 files already formatted.
+  - `uv run --locked --all-extras mypy --strict src`: 124 source files, 0 issues.
+  - `npm --prefix frontend run typecheck` & `build`: `tsc --noEmit` passed; 23/23 static pages built (`output: "export"`).
+  - `VECTORIZATION_TEST_DATABASE_URL=... npm --prefix frontend test`: 23 passed, 1 skipped (`hosted.spec.ts` without HTTPS hosted env vars; includes real backend `auth.spec.ts`).
+- **Benchmark evidence:** Not run for F1/F4a.
+- **Blockers:** None for F2/F3/F4b.
+- **ADRs:** Existing ADRs apply; none added.
+- **Next target:** `F2` (Library, Storage, Entitlements).
+
+## F2 handoff
+
+- **Date:** 2026-12-11
+- **Target:** F2 — Biblioteca e armazenamento ([SPEC-15](../specs/SPEC-15-library-storage.md), [SPEC-14](../specs/SPEC-14-backend-architecture.md))
+- **Commit:** `376c8a5`
+- **Changed contracts:** Added `BlobStore` protocol (`S3BlobStore`, `FsBlobStore`, `MemoryBlobStore`; `ENV=prod` rejects `memory`) with server-generated keys, SHA-256 verification, signed GET (`<= 60s`) and presigned PUT (`600s`). Added `0003_library_storage` migration (8 tables, zero `bytea` columns: `user_plans`, `usage_events`, `usage_counters`, `projects`, `uploads`, `documents`, `selection_revisions`, `assets`). Added `/v2/projects`, `/v2/uploads` (`/complete`), `/v2/documents`, `/v2/assets` (`/svg`, `/preview` `302` signed URLs) with cursor pagination, `404` cross-user isolation (`LIB-06`), `409 REVISION_CONFLICT` + 50-revision history, retention/purge/orphan scan (`LIB-07`/`LIB-08`), `StaticEntitlements` (`free` plan, `402 QUOTA_EXCEEDED`), `GET /v2/me/usage`, 10/hr upload rate limit, and `GET /v2/me/export` ZIP (`LCH-03`).
+- **Tests and actual results:**
+  - `VECTORIZATION_TEST_DATABASE_URL=...` + MinIO `pytest -q`: 371 passed, 11 warnings in 136.09s (0 failed, 0 skipped).
+  - `uv run --locked ruff check .`: All checks passed.
+  - `uv run --locked ruff format --check src tests`: 180 files already formatted.
+  - `uv run --locked --all-extras mypy --strict src`: 141 source files, 0 issues.
+- **Benchmark evidence:** Not run for F2.
+- **Blockers:** None for F3.
+- **ADRs:** Existing ADRs apply; none added.
+- **Next target:** `F3` (Multi-user Processing & Delivery).
+
+## F3 handoff
+
+- **Date:** 2026-12-11
+- **Target:** F3 — Processamento multiusuário e entrega ([SPEC-16](../specs/SPEC-16-processing-delivery.md), [SPEC-14](../specs/SPEC-14-backend-architecture.md))
+- **Commit:** `2cc0c20`
+- **Changed contracts:** Added `0004_processing_delivery` migration (`jobs`, `job_regions`, `exports_cache`, `exports`; zero `bytea` columns, `ix_jobs_claim`). Added `/v2/jobs` (`POST` `202` with `Idempotency-Key`, `GET` `ETag`/`304`, `POST /cancel`), `FOR UPDATE SKIP LOCKED` + `pg_advisory_xact_lock` + `LISTEN jobs_ready` (5s fallback), 20s heartbeat, `WORKER_LOST` crash recovery, and `run_worker_subprocess` cancellation plumbing across the 6 engine call sites without altering sandbox or engine behavior. Added `/v2/exports` (`200`/`202`), 7-day `exports_cache` keyed by `RENDERER_VERSION`, sandboxed `V2SandboxPrintRenderer`, and low-cardinality `/v2/metrics` & `/metrics` with PII scrubbing.
+- **Tests and actual results:**
+  - `pytest -q` (Postgres + MinIO): 379 passed in 255.87s (`0:04:15`).
+  - `uv run --locked ruff check .`: passed.
+  - `uv run --locked ruff format --check src tests`: 194 files already formatted.
+  - `uv run --locked --all-extras mypy --strict src`: 154 source files, 0 issues.
+- **Benchmark evidence:** Pytest load simulation (20 concurrent users, 4-logo PDF + job + export against 4 in-process workers): 0 HTTP 500s, 0 HTTP 429s; queue wait p50 `19.4s`, p95 `39.6s`, max `39.6s` (isolated run). Repeated A2 300 DPI PNG export cache hit p95 `< 1s`.
+- **Blockers:** None for F4b.
+- **ADRs:** Existing ADRs apply; none added.
+- **Next target:** `F4b` (Frontend `/app/*` & `/v1` removal `BE-08`).
+
+## F4b handoff
+
+- **Date:** 2026-12-11
+- **Target:** F4b — Editor, biblioteca `/app/*` e remoção da `/v1` ([SPEC-17](../specs/SPEC-17-frontend-ux.md), [SPEC-14 BE-08](../specs/SPEC-14-backend-architecture.md))
+- **Commit:** `ec21e62` (F4b UI), `84db951` (`BE-08` `/v1` removal & `0005`), `bd51822` (CI/E2E rotation, `hosted.spec.ts` v2, bundle check)
+- **Changed contracts:** Generated `/v2` OpenAPI client (`openapi-typescript`, `check:api`). Built `/app` (dropzone, sample, recent projects, `UsageMeter`), `/app/projetos`, `/app/projeto`, `/app/logos`, `/app/conta` (profile, password, Google link/unlink, sessions, LGPD export, delete account), and decomposed `/app/editor` (`editor-machine.ts`, `selection-draft.ts`, Simple/Advanced modes, async export drawer, `/mesa` -> `/app/editor` redirect). Removed `/v1` routes, legacy modules, and `vec_*` tables via `0005_drop_v1_vec_tables`; moved print helpers into `processing/` (`LEGACY_ENGINE_IMPORTERS = frozenset()`). Updated [product-api.md](product-api.md) for `/v2` and CI (`.github/workflows/ci.yml`) with `check:api` and `check:bundle`.
+- **Tests and actual results:**
+  - `pytest -q` (Postgres + MinIO on `bd51822`): 339 passed, 11 warnings (261.44s).
+  - `uv run --locked ruff check .` & `ruff format --check src tests`: passed (167 files already formatted).
+  - `uv run --locked --all-extras mypy --strict src`: passed (131 source files).
+  - `uv run --locked python scripts/generate_foundation_fixtures.py --check`: passed.
+  - `npm --prefix frontend run check:api && typecheck && build && check:bundle`: passed (`23/23` static pages; `/app/editor` JS gzip bundle `289.96 KB` across 24 chunks excluding `38.70 KB` polyfills, limit `<= 300.00 KB`).
+  - `VECTORIZATION_TEST_DATABASE_URL=... npm --prefix frontend test`: 24 passed, 1 skipped (`hosted.spec.ts` requires `VECTORIZATION_TEST_ORIGIN`), 0 serious/critical Axe violations.
+- **Benchmark evidence:** `/app/editor` JS gzip bundle `289.96 KB` excluding polyfills (`328.66 KB` total with Next.js `polyfills-*.js`).
+- **Blockers:** None for code; public launch remains deferred to `F5` (`SPEC-18` hosting spike / infrastructure / deploy pipeline, `SPEC-19` PyMuPDF AGPL/Artifex license, LGPD terms/privacy, SLOs/alerts, DAST/pentest).
+- **ADRs:** Existing ADRs apply; none added.
+- **Next target:** `F5` (Launch readiness — deferred).
 
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.

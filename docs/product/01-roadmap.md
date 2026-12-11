@@ -58,6 +58,10 @@ Objetivo: preparar o esqueleto e o ambiente de desenvolvimento sem mudar o compo
 
 ### F1: Identidade (G)
 
+**Status:** Concluída em 2026-12-11 nos commits `c90803e` / `052d049` ([docs/PROJECT_STATE.md#f1--f4a-handoff](../PROJECT_STATE.md#f1--f4a-handoff)).
+
+Objetivo: contas com email/senha, Google OIDC+PKCE, sessões em cookies e proteção CSRF/rate limit.
+
 | Entrega | Requisito |
 |---|---|
 | Tabelas `users`, `oauth_accounts`, `auth_sessions`, `auth_tokens`, `auth_attempts` | AUTH-01 |
@@ -71,6 +75,8 @@ Objetivo: preparar o esqueleto e o ambiente de desenvolvimento sem mudar o compo
 
 ### F2: Biblioteca e armazenamento (M)
 
+**Status:** Concluída em 2026-12-11 no commit `376c8a5` ([docs/PROJECT_STATE.md#f2-handoff](../PROJECT_STATE.md#f2-handoff)).
+
 | Entrega | Requisito |
 |---|---|
 | Porta `BlobStore` com adaptadores R2/S3, sistema de arquivos local e memória | LIB-01 |
@@ -82,6 +88,8 @@ Objetivo: preparar o esqueleto e o ambiente de desenvolvimento sem mudar o compo
 **Gate F2:** um usuário envia um PDF, fecha o navegador, volta no dia seguinte e encontra o projeto e os logos aprovados; outro usuário recebe 404 em todos os recursos alheios; nenhum binário novo vai para o Postgres.
 
 ### F3: Processamento multiusuário (M)
+
+**Status:** Concluída em 2026-12-11 no commit `2cc0c20` ([docs/PROJECT_STATE.md#f3-handoff](../PROJECT_STATE.md#f3-handoff)).
 
 | Entrega | Requisito |
 |---|---|
@@ -95,6 +103,8 @@ Objetivo: preparar o esqueleto e o ambiente de desenvolvimento sem mudar o compo
 **Gate F3:** teste de carga com 20 usuários simulados sem `429` global; matar o worker durante um job faz o job ser retomado por outro worker; p95 de um download repetido de A2 abaixo de 1 s (cache).
 
 ### F4: UI/UX (G, em duas partes)
+
+**Status:** Concluída em 2026-12-11 — **F4a** nos commits `57ea1ca` / `01d0e70` ([docs/PROJECT_STATE.md#f1--f4a-handoff](../PROJECT_STATE.md#f1--f4a-handoff)) e **F4b** nos commits `ec21e62` / `84db951` / `bd51822` ([docs/PROJECT_STATE.md#f4b-handoff](../PROJECT_STATE.md#f4b-handoff)).
 
 - **F4a**, em paralelo desde F0: tokens e componentes base, app shell, landing indexável e páginas de autenticação (UX-01..04).
 - **F4b**, depois de F1 e F2: dashboard, biblioteca, editor decomposto em estado de domínio, modos simples e avançado, retomada de trabalho e exports assíncronos na UI (UX-05..10).
