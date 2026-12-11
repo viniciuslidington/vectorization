@@ -8,7 +8,7 @@ test.use({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } });
 
 test("opens login from the landing page, authenticates over HTTPS, and returns on sign out", async ({ page }, testInfo) => {
   await page.goto(origin!);
-  const landing = page.getByRole("heading", { name: "Separe seus logos. Exporte em vetor." });
+  const landing = page.getByRole("heading", { name: "Extraia logos de PDFs e imagens" });
   const access = page.getByRole("button", { name: "Acessar a mesa", exact: true }).first();
   const dialog = page.getByRole("dialog", { name: "Acessar a mesa" });
   const key = dialog.getByLabel("Chave de acesso");

@@ -49,8 +49,8 @@ export function LoginDialog({ close }: { close: () => void }) {
   return <Dialog open onClose={() => { if (!busy) close(); }} fullWidth maxWidth="xs"
     aria-labelledby="login-heading" aria-describedby="login-description" slotProps={{ paper: { className: "landing-login" } }}>
     <div className="landing-login-heading">
-      <span className="landing-mark" aria-hidden="true"><LockKeyIcon size={22} weight="bold" /></span>
-      <IconButton type="button" aria-label="Fechar" disabled={busy} onClick={close}><XIcon size={20} aria-hidden="true" /></IconButton>
+      <LockKeyIcon size={18} aria-hidden="true" />
+      <IconButton type="button" aria-label="Fechar" disabled={busy} onClick={close}><XIcon size={18} aria-hidden="true" /></IconButton>
     </div>
     <h2 id="login-heading" className="heading-5">Acessar a mesa</h2>
     <p id="login-description" className="body-3">
@@ -62,7 +62,7 @@ export function LoginDialog({ close }: { close: () => void }) {
         <TextField autoFocus required fullWidth name="access_key" label="Chave de acesso"
           type="password" autoComplete="current-password" disabled={busy} />
         <Button type="submit" variant="contained" disabled={busy}>
-          {busy ? "Entrando…" : "Entrar"} <ArrowRightIcon size={16} aria-hidden="true" />
+          {busy ? "Entrando…" : "Entrar"} <ArrowRightIcon size={18} aria-hidden="true" />
         </Button>
       </form>
     ) : error ? (
