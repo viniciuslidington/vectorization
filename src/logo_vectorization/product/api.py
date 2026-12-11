@@ -115,6 +115,8 @@ def create_app(
                 await task
             if isinstance(jobs, Jobs):
                 await run_in_threadpool(jobs.close)
+            if database is not None:
+                await run_in_threadpool(database.close)
 
     app = _ProductAPI(
         title="Logo Vectorization API",
@@ -173,7 +175,13 @@ def create_development_app() -> FastAPI:
     settings = load_settings()
     if not settings.database_url:
         raise ValueError("Set DATABASE_URL to the development PostgreSQL database.")
-    return create_app(database=Database(settings.database_url))
+    return create_app(
+        database=Database(
+            settings.database_url,
+            min_size=settings.db_pool_min,
+            max_size=settings.db_pool_max,
+        )
+    )
 
 
 def create_vercel_app() -> FastAPI:
@@ -188,7 +196,11 @@ def create_vercel_app() -> FastAPI:
     return create_app(
         public_origin=origin,
         access_key=settings.access_key,
-        database=Database(settings.database_url),
+        database=Database(
+            settings.database_url,
+            min_size=settings.db_pool_min,
+            max_size=settings.db_pool_max,
+        ),
     )
 
 

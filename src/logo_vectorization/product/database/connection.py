@@ -1,6 +1,10 @@
 """PostgreSQL connections and application schema initialization."""
 
+from contextlib import AbstractContextManager
+from typing import Any
+
 import psycopg
+from psycopg_pool import ConnectionPool
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS vec_session (
@@ -40,11 +44,23 @@ CREATE TABLE IF NOT EXISTS vec_result (
 
 
 class Database:
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, *, min_size: int = 1, max_size: int = 10) -> None:
         self.url = url
+        self._pool: ConnectionPool[psycopg.Connection[Any]] = ConnectionPool(
+            url,
+            min_size=min_size,
+            max_size=max_size,
+            kwargs={"connect_timeout": 10, "prepare_threshold": None},
+            check=ConnectionPool.check_connection,
+            open=True,
+            name="vectorization",
+        )
 
-    def connect(self) -> psycopg.Connection:
-        return psycopg.connect(self.url, connect_timeout=10, prepare_threshold=None)
+    def connect(self) -> AbstractContextManager[psycopg.Connection[Any]]:
+        return self._pool.connection()
+
+    def close(self) -> None:
+        self._pool.close()
 
     def initialize(self) -> None:
         with self.connect() as db:
