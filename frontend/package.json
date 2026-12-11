@@ -6,6 +6,7 @@
     "dev": "node ../scripts/dev.mjs",
     "dev:neon": "node ../scripts/dev.mjs --neon",
     "build": "next build --webpack",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "typecheck": "tsc --noEmit",
     "gen:api": "node scripts/gen-api.mjs",
     "check:api": "node scripts/gen-api.mjs --check",

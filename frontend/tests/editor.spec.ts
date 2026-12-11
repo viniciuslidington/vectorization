@@ -22,6 +22,7 @@ let opaqueRaster: Buffer;
 let stack: V2TestStack;
 let authStorageState: Awaited<ReturnType<import("@playwright/test").BrowserContext["storageState"]>>;
 let authStorageStateB: Awaited<ReturnType<import("@playwright/test").BrowserContext["storageState"]>>;
+let authStorageStateC: Awaited<ReturnType<import("@playwright/test").BrowserContext["storageState"]>>;
 
 function fixture(pages: number, firstHeight = 110) {
   return execFileSync(
@@ -106,14 +107,26 @@ test.beforeAll(async ({ browser }) => {
   });
   authStorageStateB = await ctxB.storageState();
   await ctxB.close();
+
+  const ctxC = await browser.newContext();
+  const pageC = await ctxC.newPage();
+  const emailC = `editor-c-${randomUUID()}@grafica.example`;
+  await signUpViaUi(pageC, stack.origin, emailC, "senha-segura-10");
+  stack.markEmailVerified(emailC);
+  await pageC.evaluate(async () => {
+    await fetch("/v2/auth/refresh", { method: "POST", credentials: "include" });
+  });
+  authStorageStateC = await ctxC.storageState();
+  await ctxC.close();
 });
 
 test.afterAll(async () => {
   await stack?.stop();
 });
 
-async function authenticateFreshUser(page: Page, slot: "a" | "b" = "a"): Promise<void> {
-  await page.context().addCookies(slot === "b" ? authStorageStateB.cookies : authStorageState.cookies);
+async function authenticateFreshUser(page: Page, slot: "a" | "b" | "c" = "a"): Promise<void> {
+  const state = slot === "c" ? authStorageStateC : slot === "b" ? authStorageStateB : authStorageState;
+  await page.context().addCookies(state.cookies);
 }
 
 async function openFixture(page: Page, buffer = pdf, name = "quatro-logos.pdf", mimeType = "application/pdf") {
@@ -265,7 +278,7 @@ test("5. supports preview surface switching (checker, light, dark) in results co
 
 test("6. exports async PNG at 300 DPI via /v2/exports", async ({ page }) => {
   test.setTimeout(60_000);
-  await authenticateFreshUser(page);
+  await authenticateFreshUser(page, "b");
   await openFixture(page);
   await enableAdvancedMode(page);
   await page.getByRole("checkbox", { name: "Processar região 2", exact: true }).uncheck();
@@ -282,7 +295,7 @@ test("6. exports async PNG at 300 DPI via /v2/exports", async ({ page }) => {
 
 test("7. records merge and split in advanced mode and protects assets across users", async ({ page, request }) => {
   test.setTimeout(60_000);
-  await authenticateFreshUser(page);
+  await authenticateFreshUser(page, "b");
   const doc = await openFixture(page);
   await enableAdvancedMode(page);
 
@@ -301,7 +314,7 @@ test("7. records merge and split in advanced mode and protects assets across use
 
 test("8. confirms raster crop from keyboard and processes", async ({ page }) => {
   test.setTimeout(60_000);
-  await authenticateFreshUser(page);
+  await authenticateFreshUser(page, "b");
   await openFixture(page, opaqueRaster, "logo-opaco.png", "image/png");
   const confirmBtn = page.getByRole("button", { name: "Confirmar recorte" });
   if (await confirmBtn.isVisible()) {
@@ -313,7 +326,7 @@ test("8. confirms raster crop from keyboard and processes", async ({ page }) => 
 
 test("9. explains recovery options and recovers with background kept", async ({ page }) => {
   test.setTimeout(60_000);
-  await authenticateFreshUser(page);
+  await authenticateFreshUser(page, "b");
   await openFixture(page, opaqueRaster, "logo-opaco.png", "image/png");
   await page.getByRole("combobox", { name: "Fundo da região", exact: true }).selectOption("transparent");
   await page.getByRole("button", { name: "Vetorizar" }).click();
@@ -327,7 +340,7 @@ test("9. explains recovery options and recovers with background kept", async ({ 
 });
 
 test("10. denies invalid file upload and permits subsequent valid upload", async ({ page }) => {
-  await authenticateFreshUser(page);
+  await authenticateFreshUser(page, "b");
   await page.goto(`${stack.origin}/app/editor`);
   const chooser1 = page.waitForEvent("filechooser");
   await page.getByLabel("Escolher arquivo", { exact: true }).click();
@@ -342,7 +355,7 @@ test("10. denies invalid file upload and permits subsequent valid upload", async
 });
 
 test("11. draws a crop in either direction on the canvas", async ({ page }) => {
-  await authenticateFreshUser(page, "b");
+  await authenticateFreshUser(page, "c");
   await openFixture(page);
   await page.getByRole("button", { name: "Desenhar recorte" }).click();
   const overlay = page.locator(".crop-drawing");
@@ -356,7 +369,7 @@ test("11. draws a crop in either direction on the canvas", async ({ page }) => {
 });
 
 test("12. keeps active region and selection after changing pages during save", async ({ page }) => {
-  await authenticateFreshUser(page, "b");
+  await authenticateFreshUser(page, "c");
   await openFixture(page, multipage);
   await page.getByRole("combobox", { name: "Fundo geral", exact: true }).selectOption("transparent");
   await page.getByRole("button", { name: "Salvar seleção" }).click();
@@ -366,7 +379,7 @@ test("12. keeps active region and selection after changing pages during save", a
 });
 
 test("13. resumes exact document and region state after browser reload (?doc=&regiao=)", async ({ page }) => {
-  await authenticateFreshUser(page, "b");
+  await authenticateFreshUser(page, "c");
   await openFixture(page);
   await page.getByRole("button", { name: /Região 3/ }).click();
   await expect(page).toHaveURL(/regiao=/);
@@ -375,7 +388,7 @@ test("13. resumes exact document and region state after browser reload (?doc=&re
 });
 
 test("14. keeps mobile layout without horizontal overflow and rejects invalid pending bounds", async ({ page }) => {
-  await authenticateFreshUser(page, "b");
+  await authenticateFreshUser(page, "c");
   await page.setViewportSize({ width: 390, height: 850 });
   await openFixture(page);
   await enableAdvancedMode(page);
@@ -387,7 +400,7 @@ test("14. keeps mobile layout without horizontal overflow and rejects invalid pe
 
 test("15. shows the 64-region limit message and passes Axe on /app/editor", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await authenticateFreshUser(page, "b");
+  await authenticateFreshUser(page, "c");
   await openFixture(page);
   await expect(page.getByRole("button", { name: "Vetorizar" })).toBeEnabled();
   const axe = await new AxeBuilder({ page }).analyze();
