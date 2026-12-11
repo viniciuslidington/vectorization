@@ -69,6 +69,39 @@ ERROR_TABLE: tuple[ErrorSpec, ...] = (
         "OAUTH_ERROR", 502, "Não foi possível concluir a autenticação com o Google."
     ),
     ErrorSpec("NOT_FOUND", 404, "Recurso não encontrado."),
+    ErrorSpec("MEDIA_TYPE", 415, "Tipo de conteúdo não suportado."),
+    ErrorSpec("LIMIT_EXCEEDED", 413, "Arquivo ou operação excede o limite permitido."),
+    ErrorSpec("TIMEOUT", 408, "Tempo limite da operação excedido."),
+    ErrorSpec("INVALID_INPUT", 422, "Arquivo inválido, corrompido ou incompatível."),
+    ErrorSpec(
+        "UNSUPPORTED_FEATURE", 422, "Recurso ou formato de arquivo não suportado."
+    ),
+    ErrorSpec(
+        "REVISION_CONFLICT",
+        409,
+        "Conflito de revisão da seleção; recarregue e tente novamente.",
+    ),
+    ErrorSpec(
+        "INVALID_SELECTION", 422, "A seleção não corresponde às detecções do documento."
+    ),
+    ErrorSpec(
+        "UPLOAD_INCOMPLETE",
+        422,
+        "Envio direto ao armazenamento incompleto ou expirado.",
+    ),
+    ErrorSpec(
+        "UPLOAD_HASH_MISMATCH",
+        422,
+        "O hash do arquivo enviado não confere com o esperado.",
+    ),
+    ErrorSpec(
+        "DOCUMENT_ARCHIVED",
+        409,
+        "O arquivo original expirou e foi arquivado; envie novamente para reprocessar.",
+    ),
+    ErrorSpec(
+        "STORAGE_QUOTA_EXCEEDED", 402, "Cota de armazenamento de logos excedida."
+    ),
     ErrorSpec("INTERNAL_ERROR", 500, "Erro interno inesperado."),
 )
 

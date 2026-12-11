@@ -152,7 +152,7 @@ def test_healthz_and_readyz_reflect_database_and_migration_state(
                 "checks": {
                     "database": "ok",
                     "migrations": "ok",
-                    "storage": "memory",
+                    "storage": "ok",
                 },
             }
     finally:

@@ -137,6 +137,13 @@ class StorageSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     backend: _STORAGE_BACKEND_TYPE
+    bucket: str | None = None
+    endpoint: str | None = None
+    region: str = "auto"
+    access_key: str | None = None
+    secret_key: str | None = None
+    fs_root: Path | None = None
+    public_endpoint: str | None = None
 
 
 class MailSettings(BaseModel):
@@ -251,6 +258,15 @@ class ProductSettings(BaseSettings):
 
     storage_backend: _STORAGE_BACKEND_TYPE = Field(
         default="memory", alias="STORAGE_BACKEND"
+    )
+    storage_bucket: str | None = Field(default=None, alias="STORAGE_BUCKET")
+    storage_endpoint: str | None = Field(default=None, alias="STORAGE_ENDPOINT")
+    storage_region: str = Field(default="auto", alias="STORAGE_REGION")
+    storage_access_key: str | None = Field(default=None, alias="STORAGE_ACCESS_KEY")
+    storage_secret_key: str | None = Field(default=None, alias="STORAGE_SECRET_KEY")
+    storage_fs_root: str | None = Field(default=None, alias="STORAGE_FS_ROOT")
+    storage_public_endpoint: str | None = Field(
+        default=None, alias="STORAGE_PUBLIC_ENDPOINT"
     )
 
     limits_max_input_bytes: int = Field(
@@ -427,7 +443,20 @@ class ProductSettings(BaseSettings):
 
     @property
     def storage(self) -> StorageSettings:
-        return StorageSettings(backend=self.storage_backend)
+        return StorageSettings(
+            backend=self.storage_backend,
+            bucket=self.storage_bucket.strip() if self.storage_bucket else None,
+            endpoint=self.storage_endpoint.strip().rstrip("/")
+            if self.storage_endpoint
+            else None,
+            region=self.storage_region.strip() or "auto",
+            access_key=self.storage_access_key,
+            secret_key=self.storage_secret_key,
+            fs_root=Path(self.storage_fs_root) if self.storage_fs_root else None,
+            public_endpoint=self.storage_public_endpoint.strip().rstrip("/")
+            if self.storage_public_endpoint
+            else None,
+        )
 
     @property
     def mail(self) -> MailSettings:

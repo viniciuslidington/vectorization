@@ -78,7 +78,20 @@ EXPECTED_IDENTITY_TABLES = {
     "outbox",
 }
 
-EXPECTED_TABLES = EXPECTED_0001_TABLES | EXPECTED_IDENTITY_TABLES
+EXPECTED_LIBRARY_TABLES = {
+    "user_plans",
+    "usage_events",
+    "usage_counters",
+    "projects",
+    "uploads",
+    "documents",
+    "selection_revisions",
+    "assets",
+}
+
+EXPECTED_TABLES = (
+    EXPECTED_0001_TABLES | EXPECTED_IDENTITY_TABLES | EXPECTED_LIBRARY_TABLES
+)
 
 
 def _replace_db_name(url: str, db_name: str) -> str:
@@ -134,7 +147,7 @@ def test_upgrade_and_database_accept_postgres_scheme(fresh_db: str) -> None:
         with db.connect() as conn:
             assert conn.execute(
                 "SELECT version_num FROM alembic_version"
-            ).fetchone() == ("0002",)
+            ).fetchone() == ("0003",)
     finally:
         db.close()
 
@@ -142,7 +155,7 @@ def test_upgrade_and_database_accept_postgres_scheme(fresh_db: str) -> None:
 def test_upgrade_creates_current_tables(fresh_db: str) -> None:
     upgrade(fresh_db)
     assert _public_tables(fresh_db) == EXPECTED_TABLES
-    assert _current_revision(fresh_db) == head_revision() == "0002"
+    assert _current_revision(fresh_db) == head_revision() == "0003"
 
 
 def test_upgrade_adopts_database_created_by_legacy_initialize(fresh_db: str) -> None:
@@ -150,7 +163,7 @@ def test_upgrade_adopts_database_created_by_legacy_initialize(fresh_db: str) -> 
         conn.execute(LEGACY_SCHEMA)
     upgrade(fresh_db)
     assert _public_tables(fresh_db) == EXPECTED_TABLES
-    assert _current_revision(fresh_db) == "0002"
+    assert _current_revision(fresh_db) == "0003"
 
 
 def test_concurrent_upgrades_both_succeed(fresh_db: str) -> None:
@@ -165,7 +178,7 @@ def test_concurrent_upgrades_both_succeed(fresh_db: str) -> None:
         for future in futures:
             future.result(timeout=30)
 
-    assert _current_revision(fresh_db) == "0002"
+    assert _current_revision(fresh_db) == "0003"
 
 
 def test_concurrent_process_upgrades_serialize_with_advisory_lock(
@@ -189,7 +202,7 @@ def test_concurrent_process_upgrades_serialize_with_advisory_lock(
     for proc in procs:
         stdout, stderr = proc.communicate(timeout=30)
         assert proc.returncode == 0, f"stdout={stdout!r} stderr={stderr!r}"
-    assert _current_revision(fresh_db) == "0002"
+    assert _current_revision(fresh_db) == "0003"
 
 
 def test_require_schema_rejects_unmigrated_database(fresh_db: str) -> None:
@@ -210,15 +223,31 @@ def test_api_startup_rejects_unmigrated_database(
             pass
 
 
-def test_downgrade_minus_one_reverts_identity_schema(fresh_db: str) -> None:
+def test_downgrade_minus_one_reverts_library_schema(fresh_db: str) -> None:
     upgrade(fresh_db)
-    assert EXPECTED_IDENTITY_TABLES <= _public_tables(fresh_db)
+    assert EXPECTED_LIBRARY_TABLES <= _public_tables(fresh_db)
     upgrade(fresh_db, "-1")
-    assert _current_revision(fresh_db) == "0001"
-    assert _public_tables(fresh_db) == EXPECTED_0001_TABLES
-    upgrade(fresh_db)
     assert _current_revision(fresh_db) == "0002"
+    assert _public_tables(fresh_db) == (EXPECTED_0001_TABLES | EXPECTED_IDENTITY_TABLES)
+    upgrade(fresh_db)
+    assert _current_revision(fresh_db) == "0003"
     assert _public_tables(fresh_db) == EXPECTED_TABLES
+
+
+def test_f2_tables_have_zero_bytea_columns(fresh_db: str) -> None:
+    upgrade(fresh_db)
+    with psycopg.connect(fresh_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT table_name, column_name, data_type
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = ANY(%s)
+              AND data_type = 'bytea'
+            """,
+            (sorted(EXPECTED_LIBRARY_TABLES),),
+        ).fetchall()
+    assert rows == []
 
 
 def test_downgrade_removes_tables(fresh_db: str) -> None:
@@ -226,6 +255,7 @@ def test_downgrade_removes_tables(fresh_db: str) -> None:
     upgrade(fresh_db, "base")
     assert not any(name.startswith("vec_") for name in _public_tables(fresh_db))
     assert not (EXPECTED_IDENTITY_TABLES & _public_tables(fresh_db))
+    assert not (EXPECTED_LIBRARY_TABLES & _public_tables(fresh_db))
 
 
 def test_cli_without_database_url_exits_2(

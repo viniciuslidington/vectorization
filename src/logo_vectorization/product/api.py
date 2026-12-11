@@ -24,6 +24,9 @@ from .application.exports import ExportAssets
 from .auth import HostedSessions
 from .contracts import ErrorEnvelope, JobStart, PrintRequest, SelectionWrite
 from .database import CHUNK_BYTES, Database, DbJobs, DbRegistry, DbSessions
+from .entitlements.models import Limits
+from .entitlements.routes import build_entitlements_router
+from .entitlements.service import StaticEntitlements
 from .http import access, documents, exports, policy
 from .http import jobs as job_routes
 from .http.editor import mount_editor
@@ -31,6 +34,8 @@ from .identity.google import GoogleOidcClient
 from .identity.routes import build_identity_router
 from .identity.service import IdentityService
 from .jobs import Jobs
+from .library.routes import build_library_router
+from .library.service import LibraryService
 from .platform.clock import Clock, SystemClock
 from .platform.db import DatabasePool
 from .platform.errors import inject_error_documentation
@@ -41,6 +46,9 @@ from .printing import SandboxPrintRenderer
 from .runtime import check_worker_sandbox, product_config
 from .settings import ProductSettings, load_settings
 from .state import Registry
+from .storage.models import BlobStore
+from .storage.routes import build_dev_storage_router
+from .storage.service import build_blob_store
 
 
 class _ProductAPI(FastAPI):
@@ -70,6 +78,7 @@ def create_app(
     clock: Clock | None = None,
     id_gen: IdGenerator | None = None,
     google_client: GoogleOidcClient | None = None,
+    blob_store: BlobStore | None = None,
 ) -> FastAPI:
     effective_settings = settings or load_settings()
     eff_public_origin = (
@@ -167,11 +176,43 @@ def create_app(
 
     effective_clock = clock or SystemClock()
     effective_ids = id_gen or Uuid7Generator(effective_clock)
+    effective_blob_store = blob_store or build_blob_store(
+        effective_settings.storage,
+        clock=effective_clock,
+        signing_secret=effective_settings.auth.token_pepper,
+    )
     rate_limiter: RateLimiter
     if db_pool is not None:
         rate_limiter = PostgresRateLimiter(db_pool, effective_clock)
     else:
         rate_limiter = InMemoryRateLimiter(effective_clock)
+
+    entitlements_service = (
+        StaticEntitlements(
+            db=db_pool,
+            rate_limiter=rate_limiter,
+            clock=effective_clock,
+            id_gen=effective_ids,
+            free_limits=Limits(
+                max_file_bytes=effective_settings.limits.max_input_bytes,
+                max_pages=effective_settings.limits.max_pages,
+            ),
+        )
+        if db_pool is not None
+        else None
+    )
+    library_service = (
+        LibraryService(
+            db=db_pool,
+            blob_store=effective_blob_store,
+            entitlements=entitlements_service,
+            settings=effective_settings,
+            clock=effective_clock,
+            id_gen=effective_ids,
+        )
+        if db_pool is not None and entitlements_service is not None
+        else None
+    )
 
     identity_service = (
         IdentityService(
@@ -181,6 +222,11 @@ def create_app(
             clock=effective_clock,
             id_gen=effective_ids,
             google_client=google_client,
+            library_export_collector=(
+                library_service.collect_user_export
+                if library_service is not None
+                else None
+            ),
         )
         if db_pool is not None
         else None
@@ -214,6 +260,9 @@ def create_app(
                 await run_in_threadpool(effective_db.close)
             if db_pool is not None:
                 await run_in_threadpool(db_pool.close)
+            close_store = getattr(effective_blob_store, "close", None)
+            if callable(close_store):
+                await run_in_threadpool(close_store)
 
     app = _ProductAPI(
         title="Logo Vectorization API",
@@ -230,6 +279,9 @@ def create_app(
     app.state.settings = effective_settings
     app.state.db_pool = db_pool
     app.state.identity_service = identity_service
+    app.state.blob_store = effective_blob_store
+    app.state.entitlements = entitlements_service
+    app.state.library_service = library_service
 
     policy.install(
         app,
@@ -282,6 +334,15 @@ def create_app(
     )
     if identity_service is not None:
         app.include_router(build_identity_router(identity_service))
+    if entitlements_service is not None:
+        app.include_router(build_entitlements_router(entitlements_service))
+    if library_service is not None:
+        app.include_router(build_library_router(library_service))
+    if effective_settings.env in {
+        "dev",
+        "test",
+    } and effective_settings.storage.backend in {"memory", "fs"}:
+        app.include_router(build_dev_storage_router(effective_blob_store))
 
     if sessions is None:
 
@@ -294,7 +355,7 @@ def create_app(
         checks: dict[str, str] = {
             "database": "not_configured",
             "migrations": "not_configured",
-            "storage": effective_settings.storage.backend,
+            "storage": "error",
         }
         ready = True
         if db_pool is not None:
@@ -304,7 +365,7 @@ def create_app(
             except Exception:
                 checks["database"] = "error"
                 ready = False
-            if ready:
+            if checks["database"] == "ok":
                 try:
                     db_pool.require_schema()
                     checks["migrations"] = "ok"
@@ -312,6 +373,13 @@ def create_app(
                     checks["migrations"] = "error"
                     ready = False
         else:
+            ready = False
+
+        try:
+            effective_blob_store.ping()
+            checks["storage"] = "ok"
+        except Exception:
+            checks["storage"] = "error"
             ready = False
 
         status_code = 200 if ready else 503

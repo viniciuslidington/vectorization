@@ -6,10 +6,11 @@ import json
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from io import BytesIO
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -154,6 +155,7 @@ class IdentityService:
         id_gen: IdGenerator | None = None,
         google_client: GoogleOidcClient | None = None,
         observability_hmac_key: bytes | None = None,
+        library_export_collector: Callable[[UUID], dict[str, Any]] | None = None,
     ) -> None:
         self._db = db
         self._settings = settings
@@ -186,6 +188,7 @@ class IdentityService:
             if observability_hmac_key is not None
             else settings.observability.hmac_key
         )
+        self._library_export_collector = library_export_collector
 
     @property
     def auth_mode(self) -> str:
@@ -1519,10 +1522,27 @@ class IdentityService:
             }
             for item in audits
         ]
+        collected = (
+            self._library_export_collector(user.id)
+            if self._library_export_collector is not None
+            else None
+        )
+        projects_doc = collected["projects"] if collected is not None else []
+        assets_doc = collected["assets"] if collected is not None else []
+        asset_files: dict[str, bytes] = (
+            dict(collected["asset_files"]) if collected is not None else {}
+        )
+        usage_doc = collected["usage"] if collected is not None else None
+
+        files_list = ["profile.json", "audit_events.json", "projects.json"]
+        if collected is not None:
+            files_list.extend(["assets.json", "usage.json"])
+            files_list.extend(sorted(asset_files.keys()))
+
         manifest_doc = {
             "schema_version": 1,
             "exported_at": now.isoformat(),
-            "files": ["profile.json", "audit_events.json", "projects.json"],
+            "files": files_list,
         }
 
         buf = BytesIO()
@@ -1534,7 +1554,20 @@ class IdentityService:
             zf.writestr(
                 "audit_events.json", json.dumps(audit_doc, indent=2, ensure_ascii=False)
             )
-            zf.writestr("projects.json", json.dumps([], indent=2))
+            zf.writestr(
+                "projects.json", json.dumps(projects_doc, indent=2, ensure_ascii=False)
+            )
+            if collected is not None:
+                zf.writestr(
+                    "assets.json",
+                    json.dumps(assets_doc, indent=2, ensure_ascii=False),
+                )
+                zf.writestr(
+                    "usage.json",
+                    json.dumps(usage_doc, indent=2, ensure_ascii=False),
+                )
+                for path, content in sorted(asset_files.items()):
+                    zf.writestr(path, content)
         return buf.getvalue()
 
     def disable_user_by_email(self, email: str) -> bool:
