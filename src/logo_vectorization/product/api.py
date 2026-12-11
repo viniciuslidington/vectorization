@@ -4,7 +4,6 @@ import argparse
 from asyncio import CancelledError, create_task, sleep
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from os import environ
 from pathlib import Path
 from re import fullmatch
 from typing import Any
@@ -27,6 +26,7 @@ from .http.editor import mount_editor
 from .jobs import Jobs
 from .printing import SandboxPrintRenderer
 from .runtime import check_worker_sandbox, product_config
+from .settings import load_settings
 from .state import Registry
 
 
@@ -105,7 +105,7 @@ def create_app(
         if sessions is not None:
             await run_in_threadpool(check_worker_sandbox)
         if database:
-            await run_in_threadpool(database.initialize)
+            await run_in_threadpool(database.require_schema)
         task = create_task(janitor())
         try:
             yield
@@ -115,6 +115,8 @@ def create_app(
                 await task
             if isinstance(jobs, Jobs):
                 await run_in_threadpool(jobs.close)
+            if database is not None:
+                await run_in_threadpool(database.close)
 
     app = _ProductAPI(
         title="Logo Vectorization API",
@@ -170,36 +172,48 @@ def create_app(
 
 def create_development_app() -> FastAPI:
     """Start the loopback editor against its development database."""
-    return create_app(database=Database(environ["DATABASE_URL"]))
+    settings = load_settings()
+    if not settings.database_url:
+        raise ValueError("Set DATABASE_URL to the development PostgreSQL database.")
+    return create_app(
+        database=Database(
+            settings.database_url,
+            min_size=settings.db_pool_min,
+            max_size=settings.db_pool_max,
+        )
+    )
 
 
 def create_vercel_app() -> FastAPI:
-    origin = environ.get("VECTORIZATION_PUBLIC_ORIGIN")
-    if not origin and environ.get("VERCEL_URL"):
-        origin = f"https://{environ['VERCEL_URL']}"
+    settings = load_settings()
+    origin = settings.hosted_origin
     if not origin:
         raise ValueError(
             "Set VECTORIZATION_PUBLIC_ORIGIN to the editor's HTTPS origin."
         )
-    if not environ.get("DATABASE_URL"):
+    if not settings.database_url:
         raise ValueError("Set DATABASE_URL to the deployment's PostgreSQL database.")
     return create_app(
         public_origin=origin,
-        access_key=environ.get("VECTORIZATION_ACCESS_KEY"),
-        database=Database(environ["DATABASE_URL"]),
+        access_key=settings.access_key,
+        database=Database(
+            settings.database_url,
+            min_size=settings.db_pool_min,
+            max_size=settings.db_pool_max,
+        ),
     )
 
 
 def create_hosted_app() -> FastAPI:
-    public_origin = environ.get("VECTORIZATION_PUBLIC_ORIGIN")
-    if not public_origin:
+    settings = load_settings()
+    if not settings.public_origin:
         raise ValueError(
             "Set VECTORIZATION_PUBLIC_ORIGIN to the editor's HTTPS origin."
         )
     return create_app(
         editor=Path("frontend/out"),
-        public_origin=public_origin,
-        access_key=environ.get("VECTORIZATION_ACCESS_KEY"),
+        public_origin=settings.public_origin,
+        access_key=settings.access_key,
     )
 
 

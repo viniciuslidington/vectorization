@@ -52,7 +52,15 @@ npm --prefix frontend run dev -- --frontend-only
 
 Use the same [local editor URL](http://127.0.0.1:3000/mesa). If FastAPI uses another port, set `API_PORT` in the frontend terminal.
 
-To use the Neon development database locally, run `npm --prefix frontend run dev:neon`. The launcher reads `DATABASE_URL` from the repository root’s ignored `.env.local`. On another machine, link the Vercel project and run `vercel env pull .env.local --environment development` from the root first. The standard `dev` command uses in-memory storage.
+To run with local PostgreSQL (and MinIO) via Docker Compose:
+
+```sh
+docker compose up -d --wait
+cp .env.example .env.local
+npm --prefix frontend run dev:neon
+```
+
+The launcher reads `DATABASE_URL` from the repository root’s ignored `.env.local`, runs database migrations before starting FastAPI, and serves the editor at [the local editor URL](http://127.0.0.1:3000/mesa). To use a Neon development branch instead, link the Vercel project and run `vercel env pull .env.local --environment development` from the root first. The standard `dev` command uses in-memory storage.
 
 To build and serve the static export directly from FastAPI:
 
