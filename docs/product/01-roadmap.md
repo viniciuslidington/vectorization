@@ -42,6 +42,8 @@ O trabalho de design system e app shell (F4a) pode correr **em paralelo** com F1
 
 ### F0: Fundações (M)
 
+**Status:** Concluída em 2026-12-11 no commit `6eb60e3` ([docs/PROJECT_STATE.md#f0-handoff](../PROJECT_STATE.md#f0-handoff)).
+
 Objetivo: preparar o esqueleto e o ambiente de desenvolvimento sem mudar o comportamento.
 
 | Entrega | Requisito |

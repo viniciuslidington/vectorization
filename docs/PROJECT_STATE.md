@@ -16,6 +16,7 @@ This file records the current implementation and verified handoff evidence. See 
 | M09 | research complete locally | [Difficult-layout experiments](difficult-layouts.md). Detector, mask, OCR and differentiable reconstruction arms were measured. The tested optional arms stay outside the default pipeline. |
 | M10 | implemented and verified locally | [Local editor and API](product-api.md). Browser acceptance passed on synthetic inputs. Hosted CI and production security/load review are pending. |
 | SPEC-11 | local controls implemented | [Security verification](security.md) and [ADR-006](adr/ADR-006-local-worker-security.md). The focused sandbox and ingestion limits passed in an x86-64 Linux guest. Hosted CI and deployment review remain open. |
+| F0 | implemented and verified locally | [F0 handoff](#f0-handoff) at `6eb60e3`. Next: F1 and parallel F4a. |
 
 ## Evidence available
 Visual inspection: four distinct logos in tennis.pdf. Parser inspection: one page, dimensions 17007.873 x 4251.968 pt, rotation 0, 252 drawing records, zero reported displayed raster images, no extractable text. The following handoffs record the subsequent extraction and synthetic benchmark results. The original PDF and its outputs remain local.
@@ -279,6 +280,25 @@ The proposed local backend work starts with instrumentation and per-job page pre
 The print exporter accepts 600 DPI in addition to 150 and 300 DPI. A 600 DPI PNG is limited to 16,384 pixels per side, 144 million total pixels and the existing encoded byte cap. Large raster exports render overlapping strips of the approved SVG and stream RGBA rows into the PNG, with density recorded in its metadata. The 150 and 300 DPI options retain their original limits and rendering path.
 
 The local plate exported at A2 as 9,921 × 14,031 pixels with 600 DPI and transparent corners. One run under concurrent local verification took 54.7 seconds and produced a 5,481,562-byte PNG. The stripe regression compares a transparent curve against a single render and checks positions at strip boundaries. The API regression checks 600 DPI metadata and rejects an oversized request. The Chrome test verifies that the A2 PNG option is available. The Python suite passed 280 tests and the Chrome suite passed ten. Independent review rendered the actual plate with forced stripes at 840 × 1,188 and matched the full renderer pixel for pixel. [Export contract](product-api.md#browser-editor)
+
+## F0 handoff
+
+- **Date:** 2026-12-11
+- **Target:** F0 — Fundações ([roadmap](product/01-roadmap.md#f0-fundações-m))
+- **Commit:** merge `6eb60e3` (`d570322` Task 4 module boundaries, `d90e9ac` Task 1 local compose stack and validated settings, `95e9bfc` Task 2 PostgreSQL connection pool, `5ceb3bf` Task 3 Alembic migrations)
+- **Changed contracts:** `/v1` unchanged (no `/v1` routes, payloads, error codes, or existing test assertions changed). Added `compose.yaml` (`postgres:17` + `pgsty/silo:RELEASE.2026-12-07T07-00-00Z` replacing the removed `minio/minio` and `minio/mc` images), `pydantic-settings` product configuration, `psycopg_pool` connection pool without startup `CREATE TABLE`, Alembic `0001_initial_schema` with legacy `vec_*` adoption and `pg_advisory_lock(438190, 9)`, and the 7 product packages (`platform`, `identity`, `library`, `processing`, `delivery`, `storage`, `entitlements`) with AST import boundary tests (`LEGACY_ENGINE_IMPORTERS` = 17 entries).
+- **Tests and actual results:**
+  - `compose.yaml`: `docker compose up -d --wait postgres minio && docker compose run --rm minio-init && docker compose exec postgres pg_isready -U vectorization` exited 0 (`postgres` healthy; bucket `local/vectorization-dev` created with `pgsty/silo`); `logo-vectorize-migrate` exited 0 on two consecutive idempotent runs.
+  - `VECTORIZATION_TEST_DATABASE_URL=postgresql://vectorization:dev-only@127.0.0.1:5432/vectorization uv run --locked --all-extras pytest -q`: 340 passed, 6 warnings in 125.50s (0 failed, 0 skipped).
+  - `uv run --locked ruff check .`: All checks passed!
+  - `uv run --locked ruff format --check src tests`: 139 files already formatted. (Note: `uv run --locked ruff format --check .` exits 1 on 2 pre-existing markdown files from `4fef8ad`: `docs/superpowers/plans/2026-12-11-f0-fundacoes.md` and `specs/SPEC-15-library-storage.md`; 231 files already formatted.)
+  - `uv run --locked --all-extras mypy --strict src`: Success: no issues found in 106 source files.
+  - `uv run --locked python scripts/generate_foundation_fixtures.py --check`: exit 0.
+  - `npm --prefix frontend run build && npm --prefix frontend test`: Next.js build succeeded; Playwright 17 passed, 1 skipped (hosted test #16) in 59.8s.
+- **Benchmark evidence:** Not run for F0.
+- **Blockers:** None for F1/F4a (note: `.github/workflows/ci.yml` runs `ruff format --check .`, which hits the 2 pre-existing markdown files under ruff >=0.17).
+- **ADRs:** Existing ADRs apply; none added in F0.
+- **Next target:** `F1` + parallel `F4a`.
 
 ## Handoff log template
 Date / target / commit / changed contracts / tests and actual results / benchmark evidence / blockers / ADRs / next target. Update after each reviewed PR; do not overwrite evidence with estimates.
