@@ -46,7 +46,7 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
         contentType: "application/json",
         body: JSON.stringify({
           authenticated: state.authenticated,
-          csrf_token: state.authenticated ? state.csrfToken : null,
+          csrf_token: state.authenticated ? state.csrfToken : "",
           user: state.authenticated
             ? {
                 id: "usr-1",
@@ -102,7 +102,7 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
           user: {
             id: "usr-new",
             email: body.email ?? "nova@grafica.example",
-            display_name: body.display_name ?? null,
+            display_name: body.display_name ?? "",
             email_verified: false,
             has_password: true,
             providers: [],
@@ -124,10 +124,10 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
         await route.fulfill({ status: 204 });
       } else {
         await route.fulfill({
-          status: 400,
+          status: 422,
           contentType: "application/json",
           body: JSON.stringify({
-            error: { code: "INVALID_TOKEN", message: "Invalid token." },
+            error: { code: "INVALID_TOKEN", message: "Invalid token.", issue: null },
           }),
         });
       }
@@ -138,13 +138,17 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
       const body = request.postDataJSON() as { token?: string };
       if (body.token === "valid-verify-token") {
         state.emailVerified = true;
-        await route.fulfill({ status: 204 });
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ message: "Email verificado com sucesso." }),
+        });
       } else {
         await route.fulfill({
-          status: 400,
+          status: 422,
           contentType: "application/json",
           body: JSON.stringify({
-            error: { code: "INVALID_TOKEN", message: "Invalid token." },
+            error: { code: "INVALID_TOKEN", message: "Invalid token.", issue: null },
           }),
         });
       }

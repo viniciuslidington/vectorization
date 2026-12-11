@@ -10,11 +10,12 @@ export type ApiErrorCode =
   | "TOKEN_USED"
   | "TOKEN_EXPIRED_LINK"
   | "OAUTH_ERROR"
+  | "OAUTH_UNAVAILABLE"
   | "OAUTH_EMAIL_UNVERIFIED"
   | "PASSWORD_REQUIRED"
-  | "CANNOT_UNLINK_LAST_AUTH"
+  | "OAUTH_UNLINK_FORBIDDEN"
   | "INVITE_REQUIRED"
-  | "SIGNUP_DISABLED"
+  | "SIGNUP_CLOSED"
   | "DISPOSABLE_EMAIL"
   | "ACCOUNT_DISABLED"
   | "ACCOUNT_PENDING_DELETION"
@@ -70,11 +71,12 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   TOKEN_USED: "Este link já foi utilizado. Solicite um novo se precisar.",
   TOKEN_EXPIRED_LINK: "Este link expirou. Solicite um novo para continuar.",
   OAUTH_ERROR: "Não foi possível entrar com o Google. Tente novamente ou use seu email e senha.",
+  OAUTH_UNAVAILABLE: "O login com Google não está disponível no momento. Entre com email e senha.",
   OAUTH_EMAIL_UNVERIFIED: "O email da sua conta Google precisa estar verificado para entrar.",
   PASSWORD_REQUIRED: "Confirme sua senha atual para concluir esta alteração.",
-  CANNOT_UNLINK_LAST_AUTH: "Defina uma senha na sua conta antes de desvincular o Google.",
+  OAUTH_UNLINK_FORBIDDEN: "Defina uma senha na sua conta antes de desvincular o Google.",
   INVITE_REQUIRED: "O cadastro está disponível apenas com código de convite.",
-  SIGNUP_DISABLED: "Novos cadastros estão temporariamente suspensos.",
+  SIGNUP_CLOSED: "Novos cadastros estão temporariamente fechados.",
   DISPOSABLE_EMAIL: "Use um endereço de email permanente para criar sua conta.",
   ACCOUNT_DISABLED: "Esta conta está desativada. Entre em contato com o suporte.",
   ACCOUNT_PENDING_DELETION: "Esta conta está com exclusão agendada.",

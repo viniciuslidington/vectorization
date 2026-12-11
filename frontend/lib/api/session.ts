@@ -22,7 +22,7 @@ export const sessionQueryKey = ["v2", "session"] as const;
 export async function fetchSession(): Promise<SessionResponse> {
   const result = await apiClient.GET("/v2/auth/session");
   const data = unwrapApiResult(result);
-  setCsrfToken(data.authenticated ? data.csrf_token : null);
+  setCsrfToken(data.authenticated && data.csrf_token ? data.csrf_token : null);
   return data;
 }
 
@@ -82,7 +82,7 @@ export function useLogout() {
       queryClient.setQueryData<SessionResponse>(sessionQueryKey, {
         authenticated: false,
         user: null,
-        csrf_token: null,
+        csrf_token: "",
       });
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] === "v2" && q.queryKey[1] !== "session" });
       broadcastAuthSync("logged_out");
@@ -102,7 +102,7 @@ export function useLogoutAll() {
       queryClient.setQueryData<SessionResponse>(sessionQueryKey, {
         authenticated: false,
         user: null,
-        csrf_token: null,
+        csrf_token: "",
       });
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] === "v2" && q.queryKey[1] !== "session" });
       broadcastAuthSync("logged_out");

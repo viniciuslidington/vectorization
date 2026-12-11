@@ -2,25 +2,35 @@ export type ApiErrorDetails = {
   limit?: number;
   used?: number;
   resets_at?: string;
+  retry_after?: number;
   [key: string]: unknown;
 };
 
+export type ApiErrorIssue = {
+  code?: string;
+  message?: string;
+  [key: string]: unknown;
+};
+
+export type ApiErrorPayload = ApiErrorDetails & {
+  code: string;
+  message: string;
+  issue?: ApiErrorIssue | null;
+  request_id?: string;
+  details?: ApiErrorDetails;
+};
+
 export type ApiErrorEnvelope = {
-  error: {
-    code: string;
-    message: string;
-    issue?: { code: string; message: string } | null;
-    details?: ApiErrorDetails;
-    request_id?: string;
-  };
+  error: ApiErrorPayload;
 };
 
 export type AuthProvider = "google";
+export type UserStatus = "active" | "disabled" | "pending_deletion";
 
 export type SessionUser = {
   id: string;
   email: string;
-  display_name: string | null;
+  display_name: string;
   email_verified: boolean;
   has_password: boolean;
   providers: AuthProvider[];
@@ -29,7 +39,29 @@ export type SessionUser = {
 export type SessionResponse = {
   authenticated: boolean;
   user: SessionUser | null;
-  csrf_token: string | null;
+  csrf_token: string;
+};
+
+export type MeView = {
+  id: string;
+  email: string;
+  display_name: string;
+  email_verified: boolean;
+  has_password: boolean;
+  providers: AuthProvider[];
+  status: UserStatus;
+  terms_version: string | null;
+  accepted_at: string | null;
+  created_at: string;
+  last_login_at: string | null;
+};
+
+export type UpdateMeRequest = {
+  display_name: string;
+};
+
+export type OkMessageView = {
+  message: string;
 };
 
 export type RegisterRequest = {
@@ -37,6 +69,7 @@ export type RegisterRequest = {
   password: string;
   display_name?: string;
   terms_accepted?: boolean;
+  terms_version?: string;
   invite_code?: string;
 };
 
@@ -223,7 +256,7 @@ export interface paths {
     post: {
       requestBody: { content: { "application/json": VerifyEmailRequest } };
       responses: {
-        204: { content?: never };
+        200: { content: { "application/json": OkMessageView } };
       };
     };
   };
@@ -237,13 +270,13 @@ export interface paths {
   "/v2/me": {
     get: {
       responses: {
-        200: { content: { "application/json": SessionUser } };
+        200: { content: { "application/json": MeView } };
       };
     };
     patch: {
-      requestBody: { content: { "application/json": { display_name: string | null } } };
+      requestBody: { content: { "application/json": UpdateMeRequest } };
       responses: {
-        200: { content: { "application/json": SessionUser } };
+        200: { content: { "application/json": MeView } };
       };
     };
   };

@@ -7,10 +7,11 @@ import type {
   ExportRecord,
   ExportRequest,
   JobSummary,
+  MeView,
   Paginated,
   ProjectDetail,
   ProjectSummary,
-  SessionUser,
+  UpdateMeRequest,
   UsageSummary,
 } from "./types";
 
@@ -129,7 +130,7 @@ export function useUsage(options?: { enabled?: boolean }) {
 
 export function useProfile(options?: { enabled?: boolean }) {
   const queryClient = useQueryClient();
-  const query = useQuery<SessionUser>({
+  const query = useQuery<MeView>({
     queryKey: ["v2", "me"],
     queryFn: async () => {
       const result = await apiClient.GET("/v2/me");
@@ -138,7 +139,7 @@ export function useProfile(options?: { enabled?: boolean }) {
     enabled: options?.enabled ?? false,
   });
 
-  const updateProfile = useMutation<SessionUser, Error, { display_name: string | null }>({
+  const updateProfile = useMutation<MeView, Error, UpdateMeRequest>({
     mutationFn: async (body) => {
       const result = await apiClient.PATCH("/v2/me", { body });
       return unwrapApiResult(result);

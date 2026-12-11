@@ -1,10 +1,11 @@
 import createClient from "openapi-fetch";
 import { formatQuotaExceededMessage, getErrorMessage } from "../../content/errors.pt-BR";
 import { buildLoginRedirectUrl } from "./redirect";
-import type { ApiErrorDetails, ApiErrorEnvelope, SessionResponse, paths } from "./types";
+import type { ApiErrorDetails, ApiErrorEnvelope, ApiErrorIssue, SessionResponse, paths } from "./types";
 
 const AUTH_CHANNEL_NAME = "vetoriza:auth";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const ENVELOPE_KEYS = new Set(["code", "message", "issue", "request_id", "details"]);
 
 export class V2ApiError extends Error {
   constructor(
@@ -12,6 +13,8 @@ export class V2ApiError extends Error {
     readonly code: string,
     message: string,
     readonly details?: ApiErrorDetails,
+    readonly issue?: ApiErrorIssue | null,
+    readonly requestId?: string,
   ) {
     super(message);
     this.name = "V2ApiError";
@@ -120,7 +123,7 @@ export async function refreshSessionSingleFlight(): Promise<boolean> {
         });
         if (sessionRes.ok) {
           const data = (await sessionRes.json().catch(() => null)) as SessionResponse | null;
-          setCsrfToken(data?.csrf_token ?? null);
+          setCsrfToken(data?.authenticated && data.csrf_token ? data.csrf_token : null);
         }
       }
 
@@ -190,20 +193,48 @@ export const apiClient = createClient<paths>({
   fetch: apiFetch,
 });
 
-export function toV2ApiError(status: number, rawError: unknown): V2ApiError {
+function extractErrorDetails(
+  errorObj: Partial<ApiErrorEnvelope["error"]> | undefined,
+  response?: Response,
+): ApiErrorDetails | undefined {
+  const merged: ApiErrorDetails = {};
+  if (errorObj && typeof errorObj === "object") {
+    if (errorObj.details && typeof errorObj.details === "object") {
+      Object.assign(merged, errorObj.details);
+    }
+    for (const [key, value] of Object.entries(errorObj)) {
+      if (!ENVELOPE_KEYS.has(key) && value !== undefined) {
+        merged[key] = value;
+      }
+    }
+  }
+  if (merged.retry_after === undefined && response) {
+    const retryAfter = response.headers.get("Retry-After");
+    if (retryAfter) {
+      const parsed = Number(retryAfter);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        merged.retry_after = parsed;
+      }
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+export function toV2ApiError(status: number, rawError: unknown, response?: Response): V2ApiError {
   const envelope = rawError as Partial<ApiErrorEnvelope> | null | undefined;
-  const code = envelope?.error?.code ?? (status === 0 ? "NETWORK_ERROR" : "REQUEST_FAILED");
-  const details = envelope?.error?.details;
+  const errorObj = envelope?.error;
+  const code = errorObj?.code ?? (status === 0 ? "NETWORK_ERROR" : "REQUEST_FAILED");
+  const details = extractErrorDetails(errorObj, response);
   const message =
     code === "QUOTA_EXCEEDED"
       ? formatQuotaExceededMessage(details)
-      : getErrorMessage(code, envelope?.error?.message);
-  return new V2ApiError(status, code, message, details);
+      : getErrorMessage(code, errorObj?.message);
+  return new V2ApiError(status, code, message, details, errorObj?.issue, errorObj?.request_id);
 }
 
 export function unwrapApiResult<T>(result: { data?: T; error?: unknown; response: Response }): T {
   if (!result.response.ok) {
-    throw toV2ApiError(result.response.status, result.error);
+    throw toV2ApiError(result.response.status, result.error, result.response);
   }
   return result.data as T;
 }
