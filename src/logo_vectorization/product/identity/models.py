@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 type UserId = UUID
 type UserStatus = Literal["active", "disabled", "pending_deletion"]
@@ -31,6 +31,15 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
     display_name: str = Field(default="", max_length=120)
     invite_code: str | None = Field(default=None, max_length=128)
+    terms_accepted: bool = True
+    terms_version: str | None = Field(default=None, max_length=64)
+
+    @field_validator("terms_accepted")
+    @classmethod
+    def _validate_terms_accepted(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("terms_accepted must be true.")
+        return value
 
 
 class LoginRequest(BaseModel):

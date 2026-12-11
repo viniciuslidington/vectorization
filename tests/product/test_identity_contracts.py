@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from io import BytesIO
@@ -21,6 +22,7 @@ from logo_vectorization.product.identity.models import User
 from logo_vectorization.product.identity.service import require_verified_user
 from logo_vectorization.product.migrations import upgrade
 from logo_vectorization.product.platform.clock import FrozenClock
+from logo_vectorization.product.platform.errors import ERROR_CODES_BY_NAME, ERROR_TABLE
 from logo_vectorization.product.settings import ProductSettings
 from logo_vectorization.product.worker import create_worker
 
@@ -138,6 +140,8 @@ def test_v2_openapi_exposes_auth_me_and_error_catalog(
             "QUOTA_EXCEEDED",
             "RATE_LIMITED",
             "CSRF_REJECTED",
+            "OAUTH_UNAVAILABLE",
+            "OAUTH_ERROR",
             "INTERNAL_ERROR",
         } <= codes
 
@@ -516,3 +520,87 @@ def test_signup_modes_resend_cap_and_admin_disable_user(
             )
     finally:
         worker.close()
+
+
+def test_register_terms_accepted_and_version_contract(
+    isolated_db: str, tmp_path: Path
+) -> None:
+    clock = FrozenClock()
+    settings = _make_settings(isolated_db, mail_dir=tmp_path / "mail")
+    app = create_app(settings=settings, clock=clock)
+    with TestClient(app, base_url=API_BASE) as client:
+        origin = {"Origin": APP_ORIGIN}
+
+        rejected = client.post(
+            "/v2/auth/register",
+            json={
+                "email": "carol@example.com",
+                "password": "Vetoriza#Strong2026!",
+                "terms_accepted": False,
+            },
+            headers=origin,
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["error"]["code"] == "INVALID_REQUEST"
+
+        accepted = client.post(
+            "/v2/auth/register",
+            json={
+                "email": "carol@example.com",
+                "password": "Vetoriza#Strong2026!",
+                "display_name": "Carol",
+                "terms_accepted": True,
+                "terms_version": "2026-12-v2",
+            },
+            headers=origin,
+        )
+        assert accepted.status_code == 201
+        assert accepted.json()["authenticated"] is True
+
+        me = client.get("/v2/me")
+        assert me.status_code == 200
+        assert me.json()["terms_version"] == "2026-12-v2"
+        assert me.json()["accepted_at"] is not None
+
+
+def test_identity_app_error_codes_are_all_documented_in_error_table() -> None:
+    identity_dir = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "logo_vectorization"
+        / "product"
+        / "identity"
+    )
+    raised_codes: set[str] = set()
+    for py_file in sorted(identity_dir.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func_name = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else None
+            )
+            if func_name != "AppError":
+                continue
+            code_node = node.args[1] if len(node.args) >= 2 else None
+            if code_node is None:
+                for kw in node.keywords:
+                    if kw.arg == "code":
+                        code_node = kw.value
+                        break
+            assert isinstance(code_node, ast.Constant) and isinstance(
+                code_node.value, str
+            ), f"Non-literal AppError code in {py_file}:{node.lineno}"
+            raised_codes.add(code_node.value)
+
+    assert raised_codes, "Expected AppError calls in product/identity"
+    assert "OAUTH_UNAVAILABLE" in raised_codes
+    assert "OAUTH_ERROR" in raised_codes
+    documented_codes = {spec.code for spec in ERROR_TABLE}
+    missing = raised_codes - documented_codes
+    assert not missing, f"Undocumented AppError codes in ERROR_TABLE: {sorted(missing)}"
+    assert set(ERROR_CODES_BY_NAME) == documented_codes

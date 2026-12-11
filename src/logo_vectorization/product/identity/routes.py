@@ -138,6 +138,8 @@ def build_identity_router(service: IdentityService) -> APIRouter:
             password=payload.password,
             display_name=payload.display_name,
             invite_code=payload.invite_code,
+            terms_accepted=payload.terms_accepted,
+            terms_version=payload.terms_version,
             client_ip=extract_client_ip(request),
             user_agent=request.headers.get("user-agent", ""),
         )

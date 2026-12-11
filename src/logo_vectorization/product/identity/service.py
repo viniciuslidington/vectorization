@@ -326,9 +326,17 @@ class IdentityService:
         password: str,
         display_name: str = "",
         invite_code: str | None = None,
+        terms_accepted: bool = True,
+        terms_version: str | None = None,
         client_ip: str | None = None,
         user_agent: str = "",
     ) -> AuthTokensResult:
+        if not terms_accepted:
+            raise AppError(
+                422,
+                "INVALID_REQUEST",
+                "Você precisa aceitar os Termos de Uso e a Política de Privacidade.",
+            )
         if self._auth.signup_mode == "closed":
             raise AppError(
                 403, "SIGNUP_CLOSED", "Novos cadastros estão temporariamente fechados."
@@ -362,6 +370,11 @@ class IdentityService:
         validate_password(password)
         pw_hash = hash_password(password)
         clean_name = display_name.strip()[:120]
+        resolved_terms_version = (
+            terms_version.strip()[:64]
+            if terms_version is not None and terms_version.strip()
+            else self._auth.terms_version
+        )
         now = self._clock.now()
         user_id = self._ids.new_id()
         sid = self._ids.new_id()
@@ -396,7 +409,7 @@ class IdentityService:
                         password_hash=pw_hash,
                         display_name=clean_name,
                         email_verified_at=None,
-                        terms_version=self._auth.terms_version,
+                        terms_version=resolved_terms_version,
                         accepted_at=now,
                         now=now,
                         last_login_at=now,
@@ -442,7 +455,7 @@ class IdentityService:
                         action="register",
                         at=now,
                         ip_prefix=ip_prefix,
-                        meta={"terms_version": self._auth.terms_version},
+                        meta={"terms_version": resolved_terms_version},
                     )
 
         if duplicate_found:

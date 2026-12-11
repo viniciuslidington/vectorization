@@ -64,6 +64,10 @@ ERROR_TABLE: tuple[ErrorSpec, ...] = (
     ErrorSpec(
         "OAUTH_UNLINK_FORBIDDEN", 409, "Defina uma senha antes de desvincular o Google."
     ),
+    ErrorSpec("OAUTH_UNAVAILABLE", 503, "Login com Google não está configurado."),
+    ErrorSpec(
+        "OAUTH_ERROR", 502, "Não foi possível concluir a autenticação com o Google."
+    ),
     ErrorSpec("NOT_FOUND", 404, "Recurso não encontrado."),
     ErrorSpec("INTERNAL_ERROR", 500, "Erro interno inesperado."),
 )
