@@ -9,9 +9,11 @@ dependencies = ["pydantic>=2.11,<3"]
 [project.scripts]
 logo-vectorize = "logo_vectorization.cli:main"
 logo-vectorize-api = "logo_vectorization.product.api:main"
+logo-vectorize-migrate = "logo_vectorization.product.migrations:main"
 
 [project.optional-dependencies]
 product = [
+    "alembic>=1.14,<2",
     "anyio>=4,<5",
     "fastapi>=0.115,<1",
     "psycopg-pool>=3.2,<4",

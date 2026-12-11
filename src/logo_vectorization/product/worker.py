@@ -18,7 +18,7 @@ def main() -> None:
         max_size=settings.db_pool_max,
     )
     try:
-        database.initialize()
+        database.require_schema()
         registry = DbRegistry(database)
         jobs = DbJobs(registry, product_config())
         next_cleanup = monotonic()

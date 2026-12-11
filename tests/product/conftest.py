@@ -2,6 +2,8 @@ import os
 
 import pytest
 
+from logo_vectorization.product.migrations import upgrade
+
 
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
@@ -9,3 +11,9 @@ def test_database_url() -> str:
     if not url:
         pytest.skip("requires VECTORIZATION_TEST_DATABASE_URL")
     return url
+
+
+@pytest.fixture(scope="session")
+def migrated_database(test_database_url: str) -> str:
+    upgrade(test_database_url)
+    return test_database_url

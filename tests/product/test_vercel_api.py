@@ -12,13 +12,13 @@ from logo_vectorization.product.api import create_vercel_app
 from logo_vectorization.product.database import CHUNK_BYTES
 
 ORIGIN = "https://editor.example.test"
-DATABASE = os.environ.get("VECTORIZATION_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not DATABASE, reason="requires a disposable PostgreSQL database")
-def test_separate_replicas_share_login_upload_selection_job_and_exports(monkeypatch):
+def test_separate_replicas_share_login_upload_selection_job_and_exports(
+    monkeypatch, migrated_database
+):
     key = os.urandom(32).hex()
-    monkeypatch.setenv("DATABASE_URL", DATABASE)
+    monkeypatch.setenv("DATABASE_URL", migrated_database)
     monkeypatch.setenv("VECTORIZATION_ACCESS_KEY", key)
     monkeypatch.setenv("VECTORIZATION_PUBLIC_ORIGIN", ORIGIN)
     with (
@@ -115,10 +115,9 @@ def test_separate_replicas_share_login_upload_selection_job_and_exports(monkeypa
         assert first.get("/v1/auth/session").json()["authenticated"] is False
 
 
-@pytest.mark.skipif(not DATABASE, reason="requires a disposable PostgreSQL database")
 @pytest.mark.parametrize("operation", ["cancel", "revoke"])
 def test_late_region_cannot_publish_after_cancellation_or_revocation(
-    monkeypatch, operation
+    monkeypatch, operation, migrated_database
 ):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
@@ -129,8 +128,7 @@ def test_late_region_cannot_publish_after_cancellation_or_revocation(
     from logo_vectorization.product.runtime import product_config
     from logo_vectorization.product.state import ApiError
 
-    database = Database(DATABASE)
-    database.initialize()
+    database = Database(migrated_database)
     registry = DbRegistry(database)
     owner = registry.authenticate(registry.create().token)
     config = product_config()
@@ -178,3 +176,4 @@ def test_late_region_cannot_publish_after_cancellation_or_revocation(
             )
     finally:
         registry.revoke(owner)
+        database.close()

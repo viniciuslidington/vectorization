@@ -105,7 +105,7 @@ def create_app(
         if sessions is not None:
             await run_in_threadpool(check_worker_sandbox)
         if database:
-            await run_in_threadpool(database.initialize)
+            await run_in_threadpool(database.require_schema)
         task = create_task(janitor())
         try:
             yield

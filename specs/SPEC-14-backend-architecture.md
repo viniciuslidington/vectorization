@@ -43,8 +43,8 @@ src/logo_vectorization/
     │   ├── service.py printing.py outline.py cache.py
     │   └── routes.py        #   /v2/exports
     ├── storage/             # porta BlobStore + adaptadores s3/fs/memory
-    └── entitlements/        # SPEC-15: limites por plano e medição de uso
-migrations/                  # Alembic (env.py + versions/)
+    ├── entitlements/        # SPEC-15: limites por plano e medição de uso
+    └── migrations/          # Alembic (env.py + versions/)
 ```
 
 O que acontece com os arquivos atuais:
