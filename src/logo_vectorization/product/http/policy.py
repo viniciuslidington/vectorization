@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ...core import ErrorCode, StageError
 from ..application.errors import ApiError
 from ..auth import HostedSessions
+from ..platform.http import is_v2_or_health_path
 
 _PUBLIC_PATHS = frozenset(
     {
@@ -57,6 +58,8 @@ def install(
     async def request_boundary(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        if is_v2_or_health_path(request.url.path):
+            return await call_next(request)
         origin = request.headers.get("origin")
         expected_origin = (
             public_origin or f"{request.url.scheme}://{request.headers.get('host', '')}"
