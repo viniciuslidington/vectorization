@@ -39,6 +39,7 @@ from ...core import (
     StageError,
     VectorAsset,
     VisualComponent,
+    resolve_config,
 )
 from ...detection import RASTER_FRAME_METHOD, BaselineDetector
 from ...evaluation import RasterQualityEvaluator
@@ -59,10 +60,14 @@ from ..platform.clock import Clock, SystemClock
 from ..platform.db import DatabasePool
 from ..platform.errors import AppError
 from ..platform.observability import ProductMetrics
-from ..runtime import product_config
 from ..storage.models import BlobStore, asset_svg_key
 from .models import JobStage, JobStatus, RegionOutcomeStatus
 from .repository import JobRow, ProcessingRepository
+
+
+def product_config() -> Config:
+    return resolve_config({"limits.max_decompressed_bytes_per_document": 32 * 1024**2})
+
 
 _INVENTORY = TypeAdapter(tuple[VisualComponent, ...])
 _SELECTION_ADAPTER = TypeAdapter(SelectionV2)

@@ -5,11 +5,15 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
+from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from starlette.staticfiles import StaticFiles
 
 from .errors import AppError, app_error_response
 from .observability import get_product_logger, log_structured
@@ -179,6 +183,45 @@ def install_v2_boundary(
     async def handle_app_error(request: Request, error: AppError) -> Response:
         request_id = getattr(request.state, "request_id", None)
         return app_error_response(error, request_id=request_id)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, _: RequestValidationError
+    ) -> Response:
+        request_id = getattr(request.state, "request_id", None)
+        return app_error_response(
+            AppError(422, "INVALID_REQUEST", "Requisição fora do contrato da API."),
+            request_id=request_id,
+        )
+
+
+_EDITOR_POLICY = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
+
+
+def mount_editor(app: FastAPI, editor: Path) -> None:
+    """Serve the optional static editor export for local/single-container setups."""
+    index = editor / "index.html"
+
+    @app.get("/", include_in_schema=False)
+    def editor_index() -> FileResponse:
+        return FileResponse(index, headers={"Content-Security-Policy": _EDITOR_POLICY})
+
+    @app.get("/mesa", include_in_schema=False)
+    def editor_workbench() -> FileResponse:
+        return FileResponse(
+            editor / "mesa.html",
+            headers={"Content-Security-Policy": _EDITOR_POLICY},
+        )
+
+    @app.get("/icon.png", include_in_schema=False)
+    def editor_icon() -> FileResponse:
+        return FileResponse(editor / "icon.png", media_type="image/png")
+
+    app.mount("/_next/static", StaticFiles(directory=editor / "_next" / "static"))
 
 
 def _requires_csrf_header(request: Request) -> bool:

@@ -1,8 +1,5 @@
-"""PostgreSQL storage for the FastAPI application and queue worker."""
+"""PostgreSQL connection pool for database tests."""
 
 from .connection import Database
-from .jobs import DbJobs
-from .sessions import DbSessions
-from .workspaces import CHUNK_BYTES, DbRegistry
 
-__all__ = ["CHUNK_BYTES", "Database", "DbJobs", "DbRegistry", "DbSessions"]
+__all__ = ["Database"]

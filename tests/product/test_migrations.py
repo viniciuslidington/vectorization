@@ -97,7 +97,7 @@ EXPECTED_PROCESSING_TABLES = {
 }
 
 EXPECTED_TABLES = (
-    EXPECTED_0001_TABLES
+    {"alembic_version"}
     | EXPECTED_IDENTITY_TABLES
     | EXPECTED_LIBRARY_TABLES
     | EXPECTED_PROCESSING_TABLES
@@ -157,7 +157,7 @@ def test_upgrade_and_database_accept_postgres_scheme(fresh_db: str) -> None:
         with db.connect() as conn:
             assert conn.execute(
                 "SELECT version_num FROM alembic_version"
-            ).fetchone() == ("0004",)
+            ).fetchone() == ("0005",)
     finally:
         db.close()
 
@@ -165,7 +165,7 @@ def test_upgrade_and_database_accept_postgres_scheme(fresh_db: str) -> None:
 def test_upgrade_creates_current_tables(fresh_db: str) -> None:
     upgrade(fresh_db)
     assert _public_tables(fresh_db) == EXPECTED_TABLES
-    assert _current_revision(fresh_db) == head_revision() == "0004"
+    assert _current_revision(fresh_db) == head_revision() == "0005"
 
 
 def test_upgrade_adopts_database_created_by_legacy_initialize(fresh_db: str) -> None:
@@ -173,7 +173,7 @@ def test_upgrade_adopts_database_created_by_legacy_initialize(fresh_db: str) -> 
         conn.execute(LEGACY_SCHEMA)
     upgrade(fresh_db)
     assert _public_tables(fresh_db) == EXPECTED_TABLES
-    assert _current_revision(fresh_db) == "0004"
+    assert _current_revision(fresh_db) == "0005"
 
 
 def test_concurrent_upgrades_both_succeed(fresh_db: str) -> None:
@@ -188,7 +188,7 @@ def test_concurrent_upgrades_both_succeed(fresh_db: str) -> None:
         for future in futures:
             future.result(timeout=30)
 
-    assert _current_revision(fresh_db) == "0004"
+    assert _current_revision(fresh_db) == "0005"
 
 
 def test_concurrent_process_upgrades_serialize_with_advisory_lock(
@@ -212,7 +212,7 @@ def test_concurrent_process_upgrades_serialize_with_advisory_lock(
     for proc in procs:
         stdout, stderr = proc.communicate(timeout=30)
         assert proc.returncode == 0, f"stdout={stdout!r} stderr={stderr!r}"
-    assert _current_revision(fresh_db) == "0004"
+    assert _current_revision(fresh_db) == "0005"
 
 
 def test_require_schema_rejects_unmigrated_database(fresh_db: str) -> None:
@@ -233,16 +233,15 @@ def test_api_startup_rejects_unmigrated_database(
             pass
 
 
-def test_downgrade_minus_one_reverts_processing_schema(fresh_db: str) -> None:
+def test_downgrade_minus_one_restores_vec_tables_and_reupgrades(fresh_db: str) -> None:
     upgrade(fresh_db)
-    assert EXPECTED_PROCESSING_TABLES <= _public_tables(fresh_db)
+    assert _current_revision(fresh_db) == "0005"
+    assert _public_tables(fresh_db) == EXPECTED_TABLES
     upgrade(fresh_db, "-1")
-    assert _current_revision(fresh_db) == "0003"
-    assert _public_tables(fresh_db) == (
-        EXPECTED_0001_TABLES | EXPECTED_IDENTITY_TABLES | EXPECTED_LIBRARY_TABLES
-    )
-    upgrade(fresh_db)
     assert _current_revision(fresh_db) == "0004"
+    assert _public_tables(fresh_db) == (EXPECTED_0001_TABLES | EXPECTED_TABLES)
+    upgrade(fresh_db)
+    assert _current_revision(fresh_db) == "0005"
     assert _public_tables(fresh_db) == EXPECTED_TABLES
 
 

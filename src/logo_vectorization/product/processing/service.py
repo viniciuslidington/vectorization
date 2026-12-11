@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from re import fullmatch
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import psycopg
 
+from ...core import Config
 from ..entitlements.models import Action
 from ..entitlements.service import StaticEntitlements
 from ..identity.models import User
@@ -24,6 +25,15 @@ from .models import (
     JobSummaryView,
     PaginatedJobs,
 )
+from .printing import (
+    OutlineStyle,
+)
+from .printing import (
+    render_asset_export as _render_asset_export,
+)
+from .printing import (
+    render_batch_pdf as _render_batch_pdf,
+)
 from .repository import (
     DEFAULT_MAX_ATTEMPTS,
     MAX_QUEUED_JOBS_PER_USER,
@@ -31,6 +41,7 @@ from .repository import (
     JobRow,
     ProcessingRepository,
 )
+from .runner import product_config
 
 _IDEMPOTENCY_RE = r"[A-Za-z0-9_-]{1,128}"
 _MAX_ENABLED_REGIONS = 64
@@ -60,6 +71,7 @@ class ProcessingService:
         clock: Clock | None = None,
         id_gen: IdGenerator | None = None,
         max_queued_per_user: int = MAX_QUEUED_JOBS_PER_USER,
+        config: Config | None = None,
     ) -> None:
         self._db = db
         self._library = library
@@ -68,6 +80,7 @@ class ProcessingService:
         self._clock = clock or SystemClock()
         self._ids = id_gen or Uuid7Generator(self._clock)
         self._max_queued_per_user = max(1, max_queued_per_user)
+        self._config = config or product_config()
         self._repo = ProcessingRepository()
 
     @property
@@ -296,6 +309,48 @@ class ProcessingService:
         return self._metrics.render_prometheus(
             queued_override=queued,
             busy_override=running,
+        )
+
+    def render_asset_export(
+        self,
+        svg: bytes,
+        *,
+        fmt: Literal["svg", "png", "pdf"],
+        width_mm: int,
+        height_mm: int,
+        margin_mm: int,
+        dpi: Literal[150, 300, 600],
+        outline: OutlineStyle,
+    ) -> bytes:
+        """Render one approved SVG export inside the sandboxed print worker."""
+        return _render_asset_export(
+            svg,
+            fmt=fmt,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            margin_mm=margin_mm,
+            dpi=dpi,
+            outline=outline,
+            config=self._config,
+        )
+
+    def render_batch_pdf(
+        self,
+        svgs: tuple[bytes, ...],
+        *,
+        width_mm: int,
+        height_mm: int,
+        margin_mm: int,
+        outline: OutlineStyle,
+    ) -> bytes:
+        """Render a multi-page PDF from approved SVGs inside the sandboxed print worker."""
+        return _render_batch_pdf(
+            svgs,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            margin_mm=margin_mm,
+            outline=outline,
+            config=self._config,
         )
 
 

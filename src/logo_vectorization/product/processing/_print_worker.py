@@ -28,13 +28,13 @@ def main() -> None:
     cap = output_limit if hard == resource.RLIM_INFINITY else min(output_limit, hard)
     resource.setrlimit(resource.RLIMIT_FSIZE, (cap, cap))
 
-    from ..evaluation._svg import (
+    from ...evaluation._svg import (
         SvgBudgetExceeded,
         SvgGeometryBudgetExceeded,
         inspect_svg,
         render_svg,
     )
-    from .contracts import OUTLINE_BUDGET_EXIT, STANDARD_PRINT_PIXELS, PrintRequest
+    from .printing import OUTLINE_BUDGET_EXIT, STANDARD_PRINT_PIXELS, PrintRequest
 
     options, pixels, lengths = json.loads(sys.stdin.buffer.readline(1024))
     if not lengths or any(not 0 < length <= input_limit for length in lengths):

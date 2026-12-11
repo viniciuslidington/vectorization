@@ -5,7 +5,7 @@ import zlib
 from typing import BinaryIO
 from xml.etree import ElementTree as ET
 
-from ..evaluation._svg import render_svg
+from ...evaluation._svg import render_svg
 
 _STRIP_PIXELS = 8_000_000
 

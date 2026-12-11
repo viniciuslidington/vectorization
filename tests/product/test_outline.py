@@ -6,9 +6,9 @@ import pytest
 
 from logo_vectorization.core import resolve_config
 from logo_vectorization.evaluation._svg import inspect_svg, render_svg
-from logo_vectorization.product import printing
-from logo_vectorization.product._outline import outline_svg
-from logo_vectorization.product.state import ApiError
+from logo_vectorization.product.platform.errors import AppError
+from logo_vectorization.product.processing import printing
+from logo_vectorization.product.processing._outline import outline_svg
 
 SVG = "{http://www.w3.org/2000/svg}"
 BYTE_LIMIT = 8 * 1024**2
@@ -82,7 +82,7 @@ def test_outline_worker_classifies_svg_budgets_and_recovers(monkeypatch):
     limit = resolve_config({"limits.max_decompressed_bytes_per_document": 200})
     geometry = resolve_config({"limits.max_path_segments_per_page": 5})
     for restricted in (limit, geometry):
-        with pytest.raises(ApiError) as rejected:
+        with pytest.raises(AppError) as rejected:
             printing.render_outline(RECTANGLE, "black", restricted)
         assert (rejected.value.status, rejected.value.code) == (422, "LIMIT_EXCEEDED")
     deep = (
@@ -93,7 +93,7 @@ def test_outline_worker_classifies_svg_budgets_and_recovers(monkeypatch):
         + b"</svg>"
     )
     inspect_svg(deep)
-    with pytest.raises(ApiError) as rejected:
+    with pytest.raises(AppError) as rejected:
         printing.render_outline(deep, "black", config)
     assert (rejected.value.status, rejected.value.code) == (422, "LIMIT_EXCEEDED")
 
@@ -102,7 +102,7 @@ def test_outline_worker_classifies_svg_budgets_and_recovers(monkeypatch):
 
     with monkeypatch.context() as replace:
         replace.setattr(printing, "run", expire)
-        with pytest.raises(ApiError) as rejected:
+        with pytest.raises(AppError) as rejected:
             printing.render_outline(RECTANGLE, "black", config)
         assert (rejected.value.status, rejected.value.code) == (503, "OUTLINE_FAILED")
         assert printing.render_outline(RECTANGLE, "none", config) == RECTANGLE

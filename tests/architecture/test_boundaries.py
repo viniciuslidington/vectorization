@@ -39,29 +39,8 @@ PUBLIC_SUBMODULES = frozenset({"service", "models"})
 ENGINE_CONSUMERS = frozenset({"library", "processing"})
 IDENTITY_FORBIDDEN_DOMAINS = frozenset({"library", "processing", "delivery"})
 
-# Exact allowlist of legacy product modules importing engine packages.
-# Shrink this set as modules migrate into library/ and processing/ (removed in BE-08).
-LEGACY_ENGINE_IMPORTERS = frozenset(
-    {
-        "logo_vectorization.product._outline",
-        "logo_vectorization.product._print_worker",
-        "logo_vectorization.product._strip_png",
-        "logo_vectorization.product.api",
-        "logo_vectorization.product.application.document_state",
-        "logo_vectorization.product.application.errors",
-        "logo_vectorization.product.contracts",
-        "logo_vectorization.product.database.jobs",
-        "logo_vectorization.product.database.workspaces",
-        "logo_vectorization.product.http.policy",
-        "logo_vectorization.product.inspection",
-        "logo_vectorization.product.job_model",
-        "logo_vectorization.product.jobs",
-        "logo_vectorization.product.printing",
-        "logo_vectorization.product.runtime",
-        "logo_vectorization.product.selected",
-        "logo_vectorization.product.state",
-    }
-)
+# Exact allowlist of legacy product modules importing engine packages (empty after BE-08).
+LEGACY_ENGINE_IMPORTERS: frozenset[str] = frozenset()
 
 
 def module_name_for_path(

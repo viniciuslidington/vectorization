@@ -14,8 +14,8 @@ from scipy.ndimage import (  # type: ignore[import-untyped]
 )
 from skimage.measure import approximate_polygon, find_contours
 
-from ..evaluation._svg import SvgBudgetExceeded, inspect_svg, render_svg
-from ..geometry._contours import Ring, path_data, same_topology
+from ...evaluation._svg import SvgBudgetExceeded, inspect_svg, render_svg
+from ...geometry._contours import Ring, path_data, same_topology
 
 _NAMESPACE = "http://www.w3.org/2000/svg"
 _SVG = f"{{{_NAMESPACE}}}"

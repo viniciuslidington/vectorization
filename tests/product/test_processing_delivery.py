@@ -21,25 +21,21 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from logo_vectorization._local_worker import (
+    CancellationHandle,
     run_worker_subprocess,
 )
 from logo_vectorization.core import ErrorCode, Issue, Scope, Stage, StageError
 from logo_vectorization.product.api import create_app
-from logo_vectorization.product.application.document_state import Inspected
-from logo_vectorization.product.contracts import Region, Selection
 from logo_vectorization.product.delivery.service import DeliveryService
 from logo_vectorization.product.migrations import upgrade
 from logo_vectorization.product.platform.clock import FrozenClock
 from logo_vectorization.product.platform.observability import ProductMetrics
 from logo_vectorization.product.processing.runner import (
     ProcessedRegionResult,
+    product_config,
     run_region,
 )
 from logo_vectorization.product.processing.worker import ProcessingWorker
-from logo_vectorization.product.runtime import product_config
-from logo_vectorization.product.selected import (
-    process_region as baseline_process_region,
-)
 from logo_vectorization.product.settings import ProductSettings
 from logo_vectorization.product.storage import MemoryBlobStore
 from logo_vectorization.product.worker import create_worker
@@ -225,19 +221,13 @@ def test_proc_equivalence_four_logos_pdf_and_transparent_png(
             job_detail = client.get(f"/v2/jobs/{job_id}").json()
             assert job_detail["status"] == "completed"
 
-            # Compare every region against baseline selected.process_region
+            # Compare every region against direct runner.run_region
             document, detections, sel_v2, store = (
                 worker.library.load_document_for_processing(
                     owner_id=uid, document_id=doc_id
                 )
             )
-            inspected = Inspected(document, detections, store)
-            baseline_sel = Selection(
-                revision=sel_v2.revision,
-                actor=sel_v2.actor,
-                regions=tuple(Region(**reg.model_dump()) for reg in sel_v2.regions),
-            )
-            enabled_regions = [r for r in baseline_sel.regions if r.enabled]
+            enabled_regions = [r for r in sel_v2.regions if r.enabled]
             assert len(job_detail["regions"]) == len(enabled_regions)
 
             for pos, (v2_reg, base_reg) in enumerate(
@@ -245,8 +235,18 @@ def test_proc_equivalence_four_logos_pdf_and_transparent_png(
             ):
                 assert v2_reg["position"] == pos
                 assert UUID(v2_reg["region_id"]) == base_reg.id
-                base_processed = baseline_process_region(
-                    inspected, baseline_sel, base_reg, cfg, time.monotonic() + 120
+                base_processed = run_region(
+                    document=document,
+                    detections=detections,
+                    artifact_store=store,
+                    selection=sel_v2,
+                    region=base_reg,
+                    config=cfg,
+                    deadline=time.monotonic() + 120,
+                    on_stage=lambda _stage: None,
+                    cancel_handle=CancellationHandle(),
+                    metrics=ProductMetrics(),
+                    clock=FrozenClock(),
                 )
                 assert base_processed.svg is not None
                 base_sha = hashlib.sha256(base_processed.svg).hexdigest()

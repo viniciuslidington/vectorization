@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from time import monotonic
 from typing import Any
 
-from .database import Database, DbJobs, DbRegistry
+from .delivery.printing import DeliveryPrintRenderer
 from .delivery.service import DeliveryService
 from .entitlements.models import Limits
 from .entitlements.service import StaticEntitlements
@@ -19,7 +18,7 @@ from .platform.ids import Uuid7Generator
 from .platform.observability import ProductMetrics
 from .platform.outbox import OutboxProcessor
 from .platform.ratelimit import PostgresRateLimiter
-from .printing import V2SandboxPrintRenderer
+from .platform.sandbox import check_worker_sandbox
 from .processing.queue import DEFAULT_POLL_INTERVAL_SECONDS
 from .processing.service import ProcessingService
 from .processing.worker import (
@@ -29,7 +28,6 @@ from .processing.worker import (
     DEFAULT_RECOVERY_INTERVAL_SECONDS,
     ProcessingWorker,
 )
-from .runtime import check_worker_sandbox, product_config
 from .settings import ProductSettings, load_settings
 from .storage.models import BlobStore
 from .storage.service import build_blob_store
@@ -40,12 +38,9 @@ ORPHAN_SCAN_INTERVAL_SECONDS = 86400.0
 
 @dataclass
 class ProductWorker:
-    """Worker runtime processing v2 jobs, exports, retention purges, outbox, and legacy v1 jobs."""
+    """Worker runtime processing v2 jobs, exports, retention purges, and outbox events."""
 
-    database: Database
     db_pool: DatabasePool
-    registry: DbRegistry
-    jobs: DbJobs
     outbox: OutboxProcessor
     blob_store: BlobStore
     entitlements: StaticEntitlements
@@ -69,10 +64,9 @@ class ProductWorker:
         return self.library.run_purge_cycle(include_orphan_scan=include_orphan_scan)
 
     def tick(self, *, outbox_limit: int = 20) -> bool:
-        """Process one batch of outbox events, v2/v1 jobs, and due purge schedules."""
+        """Process one batch of outbox events, v2 jobs, and due purge schedules."""
         outbox_count = self.outbox.process_batch(limit=outbox_limit)
         v2_worked = self.processing_worker.tick()
-        v1_worked = self.jobs.advance()
         now_mono = self.clock.monotonic()
         purged = False
         if now_mono >= self._next_purge_at:
@@ -82,7 +76,7 @@ class ProductWorker:
             if include_orphan:
                 self._next_orphan_scan_at = now_mono + ORPHAN_SCAN_INTERVAL_SECONDS
             purged = True
-        return outbox_count > 0 or v2_worked or v1_worked or purged
+        return outbox_count > 0 or v2_worked or purged
 
     def close(self) -> None:
         self.processing_worker.close()
@@ -90,7 +84,6 @@ class ProductWorker:
         if callable(close_store):
             close_store()
         self.db_pool.close()
-        self.database.close()
 
 
 def create_worker(
@@ -117,11 +110,6 @@ def create_worker(
     effective_clock = clock or SystemClock()
     effective_ids = Uuid7Generator(effective_clock)
     effective_metrics = metrics or ProductMetrics()
-    database = Database(
-        effective.database_url,
-        min_size=effective.db_pool_min,
-        max_size=effective.db_pool_max,
-    )
     db_pool = DatabasePool(
         effective.database_url,
         min_size=effective.db_pool_min,
@@ -170,7 +158,6 @@ def create_worker(
         clock=effective_clock,
         id_gen=effective_ids,
     )
-    cfg = product_config()
     processing = ProcessingService(
         db=db_pool,
         library=library,
@@ -185,7 +172,7 @@ def create_worker(
         library=library,
         processing=processing,
         entitlements=entitlements,
-        renderer=V2SandboxPrintRenderer(cfg),
+        renderer=DeliveryPrintRenderer(processing),
         metrics=effective_metrics,
         clock=effective_clock,
         id_gen=effective_ids,
@@ -198,7 +185,6 @@ def create_worker(
         blob_store=effective_blob_store,
         metrics=effective_metrics,
         clock=effective_clock,
-        config=cfg,
         worker_id=worker_id,
         lease_ttl_s=lease_ttl_s,
         heartbeat_interval_s=heartbeat_interval_s,
@@ -209,13 +195,8 @@ def create_worker(
         export_handler=delivery.run_export_job,
     )
 
-    registry = DbRegistry(database)
-    jobs = DbJobs(registry, cfg)
     return ProductWorker(
-        database=database,
         db_pool=db_pool,
-        registry=registry,
-        jobs=jobs,
         outbox=outbox,
         blob_store=effective_blob_store,
         entitlements=entitlements,
@@ -234,11 +215,7 @@ def main() -> None:
     worker = create_worker(settings)
     worker.processing_worker.start_listener()
     try:
-        next_cleanup = monotonic()
         while True:
-            if monotonic() >= next_cleanup:
-                worker.registry.purge_expired()
-                next_cleanup = monotonic() + 30
             if not worker.tick():
                 worker.processing_worker.wait_for_work()
     finally:

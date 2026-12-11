@@ -17,6 +17,7 @@ from .http import (
     install_v2_boundary,
     install_v2_cors,
     is_v2_or_health_path,
+    mount_editor,
 )
 from .ids import IdGenerator, Uuid7Generator, new_uuid7
 from .observability import (
@@ -35,6 +36,7 @@ from .ratelimit import (
     RateLimiter,
     RateLimitResult,
 )
+from .sandbox import check_worker_sandbox
 
 __all__ = [
     "AppError",
@@ -58,6 +60,7 @@ __all__ = [
     "SystemClock",
     "Uuid7Generator",
     "app_error_response",
+    "check_worker_sandbox",
     "enqueue_outbox_event",
     "extract_client_ip",
     "fetch_all_dicts",
@@ -69,6 +72,7 @@ __all__ = [
     "ip_prefix_from_str",
     "is_v2_or_health_path",
     "log_structured",
+    "mount_editor",
     "new_uuid7",
     "pseudonymize_user_id",
     "sanitize_log_fields",

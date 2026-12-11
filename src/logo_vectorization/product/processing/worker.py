@@ -17,12 +17,11 @@ from ..library.service import LibraryService
 from ..platform.clock import Clock, SystemClock
 from ..platform.db import DatabasePool
 from ..platform.observability import ProductMetrics, get_product_logger, log_structured
-from ..runtime import product_config
 from ..storage.models import BlobStore
 from .models import ExportJobTask
 from .queue import DEFAULT_POLL_INTERVAL_SECONDS, DirectJobNotifier
 from .repository import JobRow, ProcessingRepository
-from .runner import JobRunner, ProcessedRegionResult
+from .runner import JobRunner, ProcessedRegionResult, product_config
 
 DEFAULT_LEASE_TTL_SECONDS = 60.0
 DEFAULT_HEARTBEAT_INTERVAL_SECONDS = 20.0

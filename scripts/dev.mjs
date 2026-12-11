@@ -137,8 +137,11 @@ const allowedOrigins = new Set([
 function isApiPath(rawUrl) {
   const pathname = (rawUrl ?? "/").split("?", 1)[0];
   return (
-    pathname === "/v1" ||
-    pathname.startsWith("/v1/") ||
+    pathname === "/v2" ||
+    pathname.startsWith("/v2/") ||
+    pathname.startsWith("/_dev/") ||
+    pathname === "/healthz" ||
+    pathname === "/readyz" ||
     pathname === "/openapi.json"
   );
 }

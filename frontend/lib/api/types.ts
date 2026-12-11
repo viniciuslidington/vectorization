@@ -76,7 +76,7 @@ export type AssetUpdateRequest = Schemas["AssetUpdateRequest"];
 
 export type JobKind = Schemas["JobKind"];
 export type JobStage = Schemas["JobStage"];
-export type JobStatus = Schemas["logo_vectorization__product__processing__models__JobStatus"];
+export type JobStatus = Schemas["JobStatus"];
 export type JobSummary = Schemas["JobSummaryView"];
 export type JobDetailView = Schemas["JobDetailView"];
 export type JobRegionView = Schemas["JobRegionView"];

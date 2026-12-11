@@ -4,7 +4,7 @@ from xml.etree import ElementTree as ET
 from PIL import Image, ImageChops, ImageStat
 
 from logo_vectorization.evaluation._svg import render_svg
-from logo_vectorization.product import _strip_png
+from logo_vectorization.product.processing import _strip_png
 
 
 def test_stripes_match_full_render_and_keep_alpha_and_density(monkeypatch):

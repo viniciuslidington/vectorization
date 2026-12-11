@@ -774,19 +774,6 @@ export interface components {
          * @enum {string}
          */
         BackgroundPolicy: "preserve" | "transparent" | "needs_review";
-        /** Bounds */
-        Bounds: [
-            number,
-            number,
-            number,
-            number
-        ];
-        /** CandidateStrategy */
-        CandidateStrategy: {
-            /** Origin Id */
-            origin_id: string;
-            route: components["schemas"]["Route"];
-        };
         /** CandidateStrategyView */
         CandidateStrategyView: {
             /** Origin Id */
@@ -800,11 +787,6 @@ export interface components {
             /** New Password */
             new_password: string;
         };
-        /**
-         * Comparison
-         * @enum {string}
-         */
-        Comparison: "minimum" | "maximum";
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
             /** Password */
@@ -924,33 +906,11 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
         };
-        /** DocumentView */
-        DocumentView: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            source_format: components["schemas"]["SourceFormat"];
-            /** Pages */
-            pages: components["schemas"]["PageView"][];
-            /** Candidate Count */
-            candidate_count: number;
-            selection: components["schemas"]["Selection"];
-        };
         /**
          * @description Catalog of application error codes.
          * @enum {string}
          */
         ErrorCode: "AUTH_REQUIRED" | "TOKEN_EXPIRED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_NOT_VERIFIED" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "CSRF_REJECTED" | "ORIGIN_REJECTED" | "INVALID_REQUEST" | "INVALID_TOKEN" | "WEAK_PASSWORD" | "DISPOSABLE_EMAIL" | "INVITE_REQUIRED" | "SIGNUP_CLOSED" | "OAUTH_UNLINK_FORBIDDEN" | "OAUTH_UNAVAILABLE" | "OAUTH_ERROR" | "NOT_FOUND" | "MEDIA_TYPE" | "LIMIT_EXCEEDED" | "TIMEOUT" | "INVALID_INPUT" | "UNSUPPORTED_FEATURE" | "REVISION_CONFLICT" | "INVALID_SELECTION" | "UPLOAD_INCOMPLETE" | "UPLOAD_HASH_MISMATCH" | "DOCUMENT_ARCHIVED" | "STORAGE_QUOTA_EXCEEDED" | "QUEUE_FULL" | "INVALID_IDEMPOTENCY_KEY" | "IDEMPOTENCY_CONFLICT" | "WORKER_LOST" | "PRINT_FAILED" | "OUTLINE_FAILED" | "INTERNAL_ERROR";
-        /** ErrorDetail */
-        ErrorDetail: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-            issue: components["schemas"]["Issue"] | null;
-        };
         /**
          * ErrorDetailModel
          * @description Public error payload inside ErrorEnvelope.
@@ -967,31 +927,12 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
-        /** ErrorEnvelope */
-        ErrorEnvelope: {
-            error: components["schemas"]["ErrorDetail"];
-        };
         /**
          * ErrorEnvelopeModel
          * @description Top-level error response envelope.
          */
         ErrorEnvelopeModel: {
             error: components["schemas"]["ErrorDetailModel"];
-        };
-        /** EvaluationSettings */
-        EvaluationSettings: {
-            renderer: components["schemas"]["Producer"];
-            width: components["schemas"]["PositiveInt"];
-            height: components["schemas"]["PositiveInt"];
-            /**
-             * Backgrounds Srgb
-             * @default []
-             */
-            backgrounds_srgb: [
-                components["schemas"]["UnitFloat"],
-                components["schemas"]["UnitFloat"],
-                components["schemas"]["UnitFloat"]
-            ][];
         };
         /**
          * ExportCreateRequest
@@ -1068,18 +1009,6 @@ export interface components {
          */
         Frame: "pdf_user" | "source_pixels" | "display_pixels" | "preview_pixels" | "crop_pixels" | "svg_local" | "page_normalized";
         Index: number;
-        /** InstanceOutcome */
-        InstanceOutcome: {
-            logo_id: components["schemas"]["NonEmpty"];
-            status: components["schemas"]["ProcessingStatus"];
-            asset?: components["schemas"]["VectorAsset"] | null;
-            report?: components["schemas"]["QualityReport"] | null;
-            /**
-             * Issues
-             * @default []
-             */
-            issues: components["schemas"]["Issue"][];
-        };
         /**
          * InstanceStatus
          * @enum {string}
@@ -1123,7 +1052,7 @@ export interface components {
             kind: components["schemas"]["JobKind"];
             /** Selection Revision */
             selection_revision: number;
-            status: components["schemas"]["logo_vectorization__product__processing__models__JobStatus"];
+            status: components["schemas"]["JobStatus"];
             stage?: components["schemas"]["JobStage"] | null;
             /** Total */
             total: number;
@@ -1190,6 +1119,8 @@ export interface components {
         };
         /** @enum {string} */
         JobStage: "isolating" | "extracting" | "tracing" | "evaluating";
+        /** @enum {string} */
+        JobStatus: "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
         /** JobSummary */
         JobSummary: {
             /**
@@ -1245,7 +1176,7 @@ export interface components {
             kind: components["schemas"]["JobKind"];
             /** Selection Revision */
             selection_revision: number;
-            status: components["schemas"]["logo_vectorization__product__processing__models__JobStatus"];
+            status: components["schemas"]["JobStatus"];
             stage?: components["schemas"]["JobStage"] | null;
             /** Total */
             total: number;
@@ -1275,33 +1206,6 @@ export interface components {
             updated_at: string;
             /** Finished At */
             finished_at?: string | null;
-        };
-        /** JobView */
-        JobView: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /** Selection Revision */
-            selection_revision: number;
-            status: components["schemas"]["logo_vectorization__product__contracts__JobStatus"];
-            /** Total */
-            total: number;
-            /** Finished */
-            finished: number;
-            /** Regions */
-            regions: components["schemas"]["RegionResult"][];
-            /** Bundle Url */
-            bundle_url?: string | null;
-            /** Pdf Url */
-            pdf_url?: string | null;
-            issue?: components["schemas"]["Issue"] | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1361,53 +1265,16 @@ export interface components {
             /** Last Login At */
             last_login_at: string | null;
         };
-        /** Metric */
-        Metric: {
-            name: components["schemas"]["NonEmpty"];
-            unit: components["schemas"]["NonEmpty"];
-            /** Value */
-            value: number | null;
-            unavailable_reason?: components["schemas"]["NonEmpty"] | null;
-            /** Required */
-            required: boolean;
-            limit?: components["schemas"]["MetricLimit"] | null;
-        };
-        /** MetricLimit */
-        MetricLimit: {
-            comparison: components["schemas"]["Comparison"];
-            /** Bound */
-            bound: number;
-        };
-        NamespacedKey: string;
         NonEmpty: string;
         /** OkMessageView */
         OkMessageView: {
             /** Message */
             message: string;
         };
-        /** Option */
-        Option: {
-            key: components["schemas"]["NamespacedKey"];
-            value: components["schemas"]["Scalar"];
-        };
         OriginID: string;
         /** @enum {string} */
         OutlineStyle: "none" | "white" | "black";
         PageIndex: number;
-        /** PageView */
-        PageView: {
-            /** Index */
-            index: number;
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
-            /** Preview Url */
-            preview_url: string | null;
-            detection: components["schemas"]["DetectionResult"];
-            /** Strategies */
-            strategies: components["schemas"]["CandidateStrategy"][];
-        };
         /** PageViewV2 */
         PageViewV2: {
             /** Index */
@@ -1449,11 +1316,6 @@ export interface components {
         PositiveInt: number;
         /** @enum {integer} */
         PrintDpi: 150 | 300 | 600;
-        /**
-         * ProcessingStatus
-         * @enum {string}
-         */
-        ProcessingStatus: "approved" | "needs_review" | "failed" | "not_processed";
         /** Producer */
         Producer: {
             name: components["schemas"]["NonEmpty"];
@@ -1531,62 +1393,12 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** QualityReport */
-        QualityReport: {
-            asset_id: components["schemas"]["NonEmpty"];
-            evaluator: components["schemas"]["Producer"];
-            reference_kind: components["schemas"]["ReferenceKind"];
-            settings: components["schemas"]["EvaluationSettings"];
-            /** Metrics */
-            metrics: components["schemas"]["Metric"][];
-            status: components["schemas"]["QualityStatus"];
-            /**
-             * Critical Failures
-             * @default []
-             */
-            critical_failures: components["schemas"]["Issue"][];
-            /**
-             * Issues
-             * @default []
-             */
-            issues: components["schemas"]["Issue"][];
-        };
-        /**
-         * QualityStatus
-         * @enum {string}
-         */
-        QualityStatus: "passed" | "needs_review" | "failed";
         /** RasterRef */
         RasterRef: {
             artifact: components["schemas"]["ArtifactRef"];
             width: components["schemas"]["PositiveInt"];
             height: components["schemas"]["PositiveInt"];
             to_page: components["schemas"]["Transform"];
-        };
-        /**
-         * ReferenceKind
-         * @enum {string}
-         */
-        ReferenceKind: "ground_truth" | "proxy";
-        /** Region */
-        Region: {
-            page_index: components["schemas"]["PageIndex"];
-            bbox: components["schemas"]["BBox"];
-            /** Origin Ids */
-            origin_ids: components["schemas"]["OriginID"][];
-            /** Enabled */
-            enabled: boolean;
-            background: components["schemas"]["BackgroundPolicy"];
-            /**
-             * Confirmed
-             * @default false
-             */
-            confirmed: boolean;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
         };
         /** RegionDraftV2 */
         RegionDraftV2: {
@@ -1605,19 +1417,6 @@ export interface components {
         };
         /** @enum {string} */
         RegionOutcomeStatus: "approved" | "needs_review" | "failed" | "not_processed";
-        /** RegionResult */
-        RegionResult: {
-            /**
-             * Region Id
-             * Format: uuid
-             */
-            region_id: string;
-            outcome: components["schemas"]["InstanceOutcome"];
-            /** Effective Config Digest */
-            effective_config_digest?: string | null;
-            /** Asset Url */
-            asset_url?: string | null;
-        };
         /** RegionV2 */
         RegionV2: {
             page_index: components["schemas"]["PageIndex"];
@@ -1672,7 +1471,6 @@ export interface components {
          */
         Route: "native_extraction" | "raster_tracing" | "hybrid" | "needs_review";
         SHA256: string;
-        Scalar: string | number | boolean | null;
         /**
          * Scope
          * @enum {string}
@@ -1690,15 +1488,6 @@ export interface components {
          * @enum {string}
          */
         ScoreKind: "heuristic" | "calibrated";
-        /** Selection */
-        Selection: {
-            /** Revision */
-            revision: number;
-            /** Actor */
-            actor?: string | null;
-            /** Regions */
-            regions: components["schemas"]["Region"][];
-        };
         /** SelectionHistoryEntry */
         SelectionHistoryEntry: {
             /** Revision */
@@ -1771,11 +1560,6 @@ export interface components {
          * @enum {string}
          */
         Stage: "ingestion" | "detection" | "isolation" | "extraction" | "tracing" | "refinement" | "evaluation" | "export" | "pipeline";
-        /**
-         * Strategy
-         * @enum {string}
-         */
-        Strategy: "native_extraction" | "raster_tracing" | "hybrid";
         /** Transform */
         Transform: {
             source: components["schemas"]["Frame"];
@@ -1863,105 +1647,10 @@ export interface components {
         UserId: string;
         /** @enum {string} */
         UserStatus: "active" | "disabled" | "pending_deletion";
-        /** VectorAsset */
-        VectorAsset: {
-            id: components["schemas"]["NonEmpty"];
-            logo_id: components["schemas"]["NonEmpty"];
-            strategy: components["schemas"]["Strategy"];
-            svg: components["schemas"]["ArtifactRef"];
-            view_box: components["schemas"]["Bounds"];
-            producer: components["schemas"]["Producer"];
-            /**
-             * Source Component Ids
-             * @default []
-             */
-            source_component_ids: components["schemas"]["NonEmpty"][];
-            /**
-             * Provenance
-             * @default []
-             */
-            provenance: components["schemas"]["Option"][];
-            /**
-             * Issues
-             * @default []
-             */
-            issues: components["schemas"]["Issue"][];
-        };
         /** VerifyEmailRequest */
         VerifyEmailRequest: {
             /** Token */
             token: string;
-        };
-        /** WorkspaceAccess */
-        WorkspaceAccess: {
-            /**
-             * Workspace Id
-             * Format: uuid
-             */
-            workspace_id: string;
-            /** Token */
-            token: string;
-            /** Expires In */
-            expires_in: number;
-        };
-        /**
-         * JobStatus
-         * @enum {string}
-         */
-        logo_vectorization__product__contracts__JobStatus: "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
-        /** @enum {string} */
-        logo_vectorization__product__processing__models__JobStatus: "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
-        /** RegionDraft */
-        RegionDraft: {
-            page_index: components["schemas"]["PageIndex"];
-            bbox: components["schemas"]["BBox"];
-            /** Origin Ids */
-            origin_ids: components["schemas"]["OriginID"][];
-            /** Enabled */
-            enabled: boolean;
-            background: components["schemas"]["BackgroundPolicy"];
-            /**
-             * Confirmed
-             * @default false
-             */
-            confirmed: boolean;
-        };
-        /** SelectionWrite */
-        SelectionWrite: {
-            /** Expected Revision */
-            expected_revision: number;
-            /** Regions */
-            regions: components["schemas"]["RegionDraft"][];
-        };
-        /** JobStart */
-        JobStart: {
-            /** Selection Revision */
-            selection_revision: number;
-        };
-        /** PrintRequest */
-        PrintRequest: {
-            /** Width Mm */
-            width_mm: number;
-            /** Height Mm */
-            height_mm: number;
-            /**
-             * Margin Mm
-             * @default 0
-             */
-            margin_mm: number;
-            /**
-             * Format
-             * @enum {string}
-             */
-            format: "pdf" | "png" | "svg";
-            /**
-             * Dpi
-             * @default 300
-             * @enum {integer}
-             */
-            dpi: 150 | 300 | 600;
-            /** @default none */
-            outline: components["schemas"]["OutlineStyle"];
         };
     };
     responses: never;
@@ -3344,7 +3033,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
+                    "application/json": components["schemas"]["ErrorEnvelopeModel"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -3353,7 +3042,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
+                    "application/json": components["schemas"]["ErrorEnvelopeModel"];
                 };
             };
         };
