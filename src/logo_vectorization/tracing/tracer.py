@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 
 from pydantic import ValidationError
 
-from logo_vectorization._local_worker import worker_command
+from logo_vectorization._local_worker import run_worker_subprocess, worker_command
 from logo_vectorization.core import (
     ArtifactRef,
     Bounds,
@@ -238,7 +238,7 @@ class VTracerRasterTracer:
                 TemporaryDirectory(prefix="logo-trace-") as directory,
                 TemporaryFile() as output,
             ):
-                result = run(
+                result = run_worker_subprocess(
                     worker_command("logo_vectorization.tracing._worker"),
                     input=header + payload + mask_payload,
                     stdout=output,
@@ -248,7 +248,7 @@ class VTracerRasterTracer:
                     timeout=min(
                         limits.max_document_seconds, limits.max_instance_seconds
                     ),
-                    check=False,
+                    fallback_run=run,
                 )
                 if result.returncode != 0:
                     raise TraceError(ErrorCode.EXTRACTION_FAILED)

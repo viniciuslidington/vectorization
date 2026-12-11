@@ -102,6 +102,36 @@ ERROR_TABLE: tuple[ErrorSpec, ...] = (
     ErrorSpec(
         "STORAGE_QUOTA_EXCEEDED", 402, "Cota de armazenamento de logos excedida."
     ),
+    ErrorSpec(
+        "QUEUE_FULL",
+        429,
+        "Limite de jobs enfileirados por usuário atingido; aguarde a conclusão.",
+    ),
+    ErrorSpec(
+        "INVALID_IDEMPOTENCY_KEY",
+        422,
+        "Cabeçalho Idempotency-Key ausente ou inválido.",
+    ),
+    ErrorSpec(
+        "IDEMPOTENCY_CONFLICT",
+        409,
+        "Esta chave de idempotência pertence a outra requisição.",
+    ),
+    ErrorSpec(
+        "WORKER_LOST",
+        503,
+        "O processamento foi interrompido antes da conclusão.",
+    ),
+    ErrorSpec(
+        "PRINT_FAILED",
+        503,
+        "Não foi possível renderizar o arquivo de impressão.",
+    ),
+    ErrorSpec(
+        "OUTLINE_FAILED",
+        503,
+        "Não foi possível renderizar o contorno do logo.",
+    ),
     ErrorSpec("INTERNAL_ERROR", 500, "Erro interno inesperado."),
 )
 

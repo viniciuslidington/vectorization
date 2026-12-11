@@ -63,7 +63,12 @@ class StaticEntitlements:
         with self._db.connect() as conn:
             return self._repo.get_user_plan(conn, user_id)
 
-    def limits_for(self, user_id: UserId) -> Limits:
+    def limits_for(
+        self, user_id: UserId, *, conn: psycopg.Connection[Any] | None = None
+    ) -> Limits:
+        if conn is not None:
+            _, limits = self._limits_with_conn(conn, user_id)
+            return limits
         plan = self.plan_for(user_id)
         return self._plan_limits.get(plan, self._plan_limits.get("free", FREE_LIMITS))
 

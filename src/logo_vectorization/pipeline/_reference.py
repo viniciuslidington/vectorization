@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory, TemporaryFile
 import numpy as np
 from PIL import Image
 
-from .._local_worker import worker_command
+from .._local_worker import run_worker_subprocess, worker_command
 from ..core import (
     ArtifactRef,
     Bounds,
@@ -87,7 +87,7 @@ def _render_pdf(
             TemporaryDirectory(prefix="logo-reference-") as directory,
             TemporaryFile() as output,
         ):
-            child = run(
+            child = run_worker_subprocess(
                 (
                     *worker_command("logo_vectorization.pipeline._pdf_worker"),
                     str(source.page_index),
@@ -105,7 +105,7 @@ def _render_pdf(
                 cwd=directory,
                 env={},
                 timeout=min(limit.max_instance_seconds, limit.max_document_seconds),
-                check=False,
+                fallback_run=run,
             )
             output.seek(0)
             png = output.read(max_output + 1)

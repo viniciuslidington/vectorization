@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+import psycopg
 from pydantic import TypeAdapter
 
 from ...core import DetectionResult, Document, digest_bytes
@@ -674,6 +675,7 @@ class LibraryService:
         region_id: UUID | None = None,
         view_box: dict[str, Any] | None = None,
         quality: dict[str, Any] | None = None,
+        conn: psycopg.Connection[Any] | None = None,
     ) -> AssetDetail:
         """Persist an approved SVG asset into BlobStore and `assets` (for F3 & library)."""
         now = self._clock.now()
@@ -682,7 +684,7 @@ class LibraryService:
         sha256 = digest_bytes(svg_bytes)
         size_bytes = len(svg_bytes)
 
-        with self._db.connect() as conn:
+        if conn is not None:
             project = self._repo.get_project(
                 conn, owner_id=user.id, project_id=project_id
             )
@@ -692,6 +694,48 @@ class LibraryService:
                 user, Action.STORAGE, quantity=size_bytes, conn=conn
             )
             existing_count = self._repo.count_project_assets(conn, project_id)
+            resolved_name = sanitize_filename_display(
+                name, fallback=f"{project.name} – logo {existing_count + 1}"
+            )[:160]
+            self._blobs.put(
+                blob_key,
+                svg_bytes,
+                content_type="image/svg+xml",
+                sha256=sha256,
+            )
+            try:
+                row = self._persist_asset_rows(
+                    conn,
+                    asset_id=asset_id,
+                    user=user,
+                    project_id=project_id,
+                    document_id=document_id,
+                    job_id=job_id,
+                    region_id=region_id,
+                    resolved_name=resolved_name,
+                    sha256=sha256,
+                    size_bytes=size_bytes,
+                    view_box=view_box,
+                    strategy=strategy,
+                    quality=quality,
+                    blob_key=blob_key,
+                    now=now,
+                )
+            except Exception:
+                self._blobs.delete_prefix(blob_key)
+                raise
+            return _to_asset_detail(row)
+
+        with self._db.connect() as read_conn:
+            project = self._repo.get_project(
+                read_conn, owner_id=user.id, project_id=project_id
+            )
+            if project is None:
+                raise AppError(404, "NOT_FOUND", "Projeto não encontrado.")
+            self._entitlements.check(
+                user, Action.STORAGE, quantity=size_bytes, conn=read_conn
+            )
+            existing_count = self._repo.count_project_assets(read_conn, project_id)
 
         resolved_name = sanitize_filename_display(
             name, fallback=f"{project.name} – logo {existing_count + 1}"
@@ -704,49 +748,87 @@ class LibraryService:
             sha256=sha256,
         )
         try:
-            with self._db.transaction() as conn:
+            with self._db.transaction() as tx:
                 self._entitlements.check(
-                    user, Action.STORAGE, quantity=size_bytes, conn=conn
+                    user, Action.STORAGE, quantity=size_bytes, conn=tx
                 )
-                row = self._repo.create_asset(
-                    conn,
+                row = self._persist_asset_rows(
+                    tx,
                     asset_id=asset_id,
-                    owner_id=user.id,
+                    user=user,
                     project_id=project_id,
                     document_id=document_id,
                     job_id=job_id,
                     region_id=region_id,
-                    name=resolved_name,
+                    resolved_name=resolved_name,
                     sha256=sha256,
                     size_bytes=size_bytes,
-                    view_box=view_box or {},
+                    view_box=view_box,
                     strategy=strategy,
-                    quality=quality or {},
+                    quality=quality,
                     blob_key=blob_key,
                     now=now,
-                )
-                self._repo.touch_project(conn, project_id, now)
-                self._entitlements.record_usage(
-                    conn,
-                    user_id=user.id,
-                    kind="region_approved",
-                    quantity=1,
-                    ref_id=asset_id,
-                    at=now,
-                )
-                self._entitlements.record_usage(
-                    conn,
-                    user_id=user.id,
-                    kind="storage_delta",
-                    quantity=size_bytes,
-                    ref_id=asset_id,
-                    at=now,
                 )
         except Exception:
             self._blobs.delete_prefix(blob_key)
             raise
 
         return _to_asset_detail(row)
+
+    def _persist_asset_rows(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        asset_id: UUID,
+        user: User,
+        project_id: UUID,
+        document_id: UUID | None,
+        job_id: UUID | None,
+        region_id: UUID | None,
+        resolved_name: str,
+        sha256: str,
+        size_bytes: int,
+        view_box: dict[str, Any] | None,
+        strategy: str,
+        quality: dict[str, Any] | None,
+        blob_key: str,
+        now: Any,
+    ) -> AssetRow:
+        row = self._repo.create_asset(
+            conn,
+            asset_id=asset_id,
+            owner_id=user.id,
+            project_id=project_id,
+            document_id=document_id,
+            job_id=job_id,
+            region_id=region_id,
+            name=resolved_name,
+            sha256=sha256,
+            size_bytes=size_bytes,
+            view_box=view_box or {},
+            strategy=strategy,
+            quality=quality or {},
+            blob_key=blob_key,
+            now=now,
+        )
+        self._repo.touch_project(conn, project_id, now)
+        self._entitlements.record_usage(
+            conn,
+            user_id=user.id,
+            kind="region_approved",
+            quantity=1,
+            ref_id=asset_id,
+            at=now,
+        )
+        self._entitlements.record_usage(
+            conn,
+            user_id=user.id,
+            kind="storage_delta",
+            quantity=size_bytes,
+            ref_id=asset_id,
+            at=now,
+        )
+        return row
 
     def list_assets(
         self,
@@ -855,6 +937,52 @@ class LibraryService:
         except BlobNotFoundError as exc:
             raise AppError(404, "NOT_FOUND", "Arquivo do logo não encontrado.") from exc
         return _to_asset_detail(row), content
+
+    def get_document_selection_state(
+        self,
+        *,
+        owner_id: UUID,
+        document_id: UUID,
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> tuple[UUID, str, SelectionV2]:
+        """Return `(project_id, document_status, latest_selection)` for job creation."""
+        if conn is not None:
+            doc_row = self._repo.get_document(
+                conn, owner_id=owner_id, document_id=document_id
+            )
+            if doc_row is None:
+                raise AppError(404, "NOT_FOUND", "Documento não encontrado.")
+            rev_row = self._repo.get_latest_selection_revision(conn, document_id)
+        else:
+            with self._db.connect() as read_conn:
+                doc_row = self._repo.get_document(
+                    read_conn, owner_id=owner_id, document_id=document_id
+                )
+                if doc_row is None:
+                    raise AppError(404, "NOT_FOUND", "Documento não encontrado.")
+                rev_row = self._repo.get_latest_selection_revision(
+                    read_conn, document_id
+                )
+        selection = SelectionV2(
+            revision=rev_row.revision if rev_row is not None else 0,
+            actor=rev_row.actor_id if rev_row is not None else None,
+            regions=(
+                _REGIONS_ADAPTER.validate_python(rev_row.payload, strict=False)
+                if rev_row is not None
+                else ()
+            ),
+        )
+        return doc_row.project_id, doc_row.status, selection
+
+    def get_document_project_id(self, *, owner_id: UUID, document_id: UUID) -> UUID:
+        """Return the owning project_id for `document_id` or raise 404."""
+        with self._db.connect() as conn:
+            doc_row = self._repo.get_document(
+                conn, owner_id=owner_id, document_id=document_id
+            )
+        if doc_row is None:
+            raise AppError(404, "NOT_FOUND", "Documento não encontrado.")
+        return doc_row.project_id
 
     def load_document_for_processing(
         self, *, owner_id: UUID, document_id: UUID

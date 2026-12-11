@@ -24,6 +24,8 @@ from .application.exports import ExportAssets
 from .auth import HostedSessions
 from .contracts import ErrorEnvelope, JobStart, PrintRequest, SelectionWrite
 from .database import CHUNK_BYTES, Database, DbJobs, DbRegistry, DbSessions
+from .delivery.routes import build_delivery_router
+from .delivery.service import DeliveryService
 from .entitlements.models import Limits
 from .entitlements.routes import build_entitlements_router
 from .entitlements.service import StaticEntitlements
@@ -41,8 +43,11 @@ from .platform.db import DatabasePool
 from .platform.errors import inject_error_documentation
 from .platform.http import install_v2_boundary, install_v2_cors
 from .platform.ids import IdGenerator, Uuid7Generator
+from .platform.observability import ProductMetrics
 from .platform.ratelimit import InMemoryRateLimiter, PostgresRateLimiter, RateLimiter
-from .printing import SandboxPrintRenderer
+from .printing import SandboxPrintRenderer, V2SandboxPrintRenderer
+from .processing.routes import build_processing_router
+from .processing.service import ProcessingService
 from .runtime import check_worker_sandbox, product_config
 from .settings import ProductSettings, load_settings
 from .state import Registry
@@ -214,6 +219,40 @@ def create_app(
         else None
     )
 
+    metrics = ProductMetrics()
+    processing_service = (
+        ProcessingService(
+            db=db_pool,
+            library=library_service,
+            entitlements=entitlements_service,
+            metrics=metrics,
+            clock=effective_clock,
+            id_gen=effective_ids,
+        )
+        if db_pool is not None
+        and library_service is not None
+        and entitlements_service is not None
+        else None
+    )
+    delivery_service = (
+        DeliveryService(
+            db=db_pool,
+            blob_store=effective_blob_store,
+            library=library_service,
+            processing=processing_service,
+            entitlements=entitlements_service,
+            renderer=V2SandboxPrintRenderer(effective),
+            metrics=metrics,
+            clock=effective_clock,
+            id_gen=effective_ids,
+        )
+        if db_pool is not None
+        and library_service is not None
+        and processing_service is not None
+        and entitlements_service is not None
+        else None
+    )
+
     identity_service = (
         IdentityService(
             db=db_pool,
@@ -282,6 +321,9 @@ def create_app(
     app.state.blob_store = effective_blob_store
     app.state.entitlements = entitlements_service
     app.state.library_service = library_service
+    app.state.metrics = metrics
+    app.state.processing_service = processing_service
+    app.state.delivery_service = delivery_service
 
     policy.install(
         app,
@@ -338,6 +380,10 @@ def create_app(
         app.include_router(build_entitlements_router(entitlements_service))
     if library_service is not None:
         app.include_router(build_library_router(library_service))
+    if processing_service is not None:
+        app.include_router(build_processing_router(processing_service))
+    if delivery_service is not None:
+        app.include_router(build_delivery_router(delivery_service))
     if effective_settings.env in {
         "dev",
         "test",

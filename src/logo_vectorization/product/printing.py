@@ -7,8 +7,9 @@ from subprocess import DEVNULL, TimeoutExpired, run
 from tempfile import TemporaryDirectory, TemporaryFile
 from threading import BoundedSemaphore
 from time import monotonic
+from typing import Literal
 
-from .._local_worker import worker_command
+from .._local_worker import run_worker_subprocess, worker_command
 from ..core import Config
 from .application.errors import ApiError
 from .contracts import (
@@ -17,6 +18,7 @@ from .contracts import (
     OutlineStyle,
     PrintRequest,
 )
+from .platform.errors import AppError
 
 _RENDER_SLOT = BoundedSemaphore(1)
 _MAX_OUTPUT_BYTES = 128 * 1024**2
@@ -58,7 +60,7 @@ def _render(
         ):
             header = json.dumps([settings, pixels, [len(svg) for svg in svgs]]).encode()
             payload = b"".join((header, b"\n", *svgs))
-            completed = run(
+            completed = run_worker_subprocess(
                 (
                     *worker_command("logo_vectorization.product._print_worker"),
                     str(config.limits.max_svg_artifact_bytes),
@@ -81,7 +83,7 @@ def _render(
                     "OMP_NUM_THREADS": "1",
                 },
                 timeout=max(0, deadline - monotonic()),
-                check=False,
+                fallback_run=run,
             )
             if not is_print and completed.returncode == OUTLINE_BUDGET_EXIT:
                 raise ApiError(422, "LIMIT_EXCEEDED", "Outline exceeds the SVG limit.")
@@ -164,3 +166,99 @@ class SandboxPrintRenderer:
 
     def pdf(self, svgs: tuple[bytes, ...], width_mm: int, height_mm: int) -> bytes:
         return render_job_pdf(svgs, self._config, width_mm, height_mm)
+
+
+class V2SandboxPrintRenderer:
+    """Concurrent-safe sandboxed print renderer adapter for /v2 delivery."""
+
+    def __init__(self, config: Config) -> None:
+        self._config = config
+
+    def render_asset_export(
+        self,
+        svg: bytes,
+        *,
+        fmt: Literal["svg", "png", "pdf"],
+        width_mm: int,
+        height_mm: int,
+        margin_mm: int,
+        dpi: Literal[150, 300, 600],
+        outline: OutlineStyle,
+    ) -> bytes:
+        layout = PrintRequest(
+            width_mm=width_mm,
+            height_mm=height_mm,
+            margin_mm=margin_mm,
+            format=fmt,
+            dpi=dpi,
+            outline=outline,
+        )
+        if 2 * layout.margin_mm >= min(layout.width_mm, layout.height_mm):
+            raise AppError(
+                422, "INVALID_REQUEST", "Margin must leave room for the logo."
+            )
+        pixels: tuple[int, int] | None = None
+        if layout.format == "png":
+            pixels = (
+                round(layout.width_mm * layout.dpi / 25.4),
+                round(layout.height_mm * layout.dpi / 25.4),
+            )
+            side, area = (
+                (16_384, 144_000_000)
+                if layout.dpi == 600
+                else (8192, STANDARD_PRINT_PIXELS)
+            )
+            if max(pixels) > side or pixels[0] * pixels[1] > area:
+                raise AppError(
+                    422, "LIMIT_EXCEEDED", "PNG dimensions exceed the print limit."
+                )
+        started = monotonic()
+        seconds = (
+            120 if pixels and pixels[0] * pixels[1] > STANDARD_PRINT_PIXELS else 30
+        )
+        deadline = started + min(seconds, self._config.limits.max_instance_seconds)
+        try:
+            current_svg = svg
+            if layout.outline != "none":
+                current_svg = _render(
+                    (current_svg,),
+                    layout.outline,
+                    self._config,
+                    min(deadline, started + 30),
+                )
+            return _render((current_svg,), layout, self._config, deadline, pixels)
+        except ApiError as exc:
+            raise AppError(exc.status, exc.code, exc.message) from None
+
+    def render_batch_pdf(
+        self,
+        svgs: tuple[bytes, ...],
+        *,
+        width_mm: int,
+        height_mm: int,
+        margin_mm: int,
+        outline: OutlineStyle,
+    ) -> bytes:
+        if 2 * margin_mm >= min(width_mm, height_mm):
+            raise AppError(
+                422, "INVALID_REQUEST", "Margin must leave room for the logo."
+            )
+        layout = PrintRequest(
+            width_mm=width_mm,
+            height_mm=height_mm,
+            margin_mm=margin_mm,
+            format="pdf",
+            outline="none",
+        )
+        started = monotonic()
+        deadline = started + min(120, self._config.limits.max_instance_seconds)
+        try:
+            prepared = svgs
+            if outline != "none":
+                prepared = tuple(
+                    _render((item,), outline, self._config, min(deadline, started + 60))
+                    for item in svgs
+                )
+            return _render(prepared, layout, self._config, deadline)
+        except ApiError as exc:
+            raise AppError(exc.status, exc.code, exc.message) from None

@@ -76,3 +76,78 @@ sys.stdout.buffer.write(sys.stdin.buffer.read().upper())
     assert result.returncode == 0, result.stderr.decode()
     assert result.stdout == b"ALLOWED STREAMS"
     assert not output.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform not in {"linux", "darwin"}, reason="supported worker OS"
+)
+def test_sec01_cancellation_handle_terminates_sandboxed_subprocess_without_weakening_sandbox(
+    tmp_path,
+):
+    import threading
+    import time
+
+    from logo_vectorization._local_worker import (
+        CancellationHandle,
+        WorkerCancelledError,
+        cancellation_scope,
+        run_worker_subprocess,
+    )
+
+    private = tmp_path / "private.txt"
+    private.write_bytes(b"secret")
+    script = """
+import errno
+import signal
+import sys
+import time
+from pathlib import Path
+
+from logo_vectorization._local_worker import restrict_worker
+
+ignore_term = sys.argv[1] == "ignore"
+private = Path(sys.argv[2])
+restrict_worker()
+
+try:
+    private.read_bytes()
+except PermissionError as err:
+    assert err.errno in {errno.EPERM, errno.EACCES}
+else:
+    raise AssertionError("sandbox failed to block read")
+
+if ignore_term:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+sys.stdout.write("READY\\n")
+sys.stdout.flush()
+time.sleep(30)
+"""
+    for ignore_term in (False, True):
+        handle = CancellationHandle(kill_grace_seconds=0.3)
+
+        def trigger_cancel() -> None:
+            time.sleep(0.25)
+            handle.cancel()
+
+        canceller = threading.Thread(target=trigger_cancel, daemon=True)
+        canceller.start()
+        started = time.monotonic()
+        with cancellation_scope(handle):
+            with pytest.raises(WorkerCancelledError):
+                run_worker_subprocess(
+                    [
+                        sys.executable,
+                        "-I",
+                        "-c",
+                        script,
+                        "ignore" if ignore_term else "term",
+                        str(private),
+                    ],
+                    cwd=tmp_path,
+                    env={},
+                    timeout=10,
+                )
+        elapsed = time.monotonic() - started
+        canceller.join(timeout=2.0)
+        assert elapsed < 2.0, f"Cancellation took too long: {elapsed:.2f}s"

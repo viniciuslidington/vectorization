@@ -1126,6 +1126,21 @@ class LibraryRepository:
         for (blob_key,) in upload_rows:
             if blob_key:
                 keys.add(str(blob_key))
+
+        has_cache = conn.execute(
+            "SELECT to_regclass('public.exports_cache') IS NOT NULL"
+        ).fetchone()
+        if has_cache and has_cache[0]:
+            for (blob_key,) in conn.execute(
+                "SELECT blob_key FROM exports_cache"
+            ).fetchall():
+                if blob_key:
+                    keys.add(str(blob_key))
+            for (blob_key,) in conn.execute(
+                "SELECT blob_key FROM exports WHERE blob_key IS NOT NULL"
+            ).fetchall():
+                if blob_key:
+                    keys.add(str(blob_key))
         return keys
 
     # ---- Export (LCH-03) ----
