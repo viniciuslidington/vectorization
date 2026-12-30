@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 
 from ...evaluation._svg import render_svg
 
-_STRIP_PIXELS = 8_000_000
+STRIP_PIXELS = 8_000_000
 
 
 def _chunk(output: BinaryIO, kind: bytes, data: bytes) -> None:
@@ -30,7 +30,7 @@ def write_striped_png(
     density = round(dpi / 0.0254)
     _chunk(output, b"pHYs", struct.pack(">IIB", density, density, 1))
     compressor = zlib.compressobj(level=3)
-    rows = max(1, _STRIP_PIXELS // width)
+    rows = max(1, STRIP_PIXELS // width)
     stride = width * 4
     for first in range(0, height, rows):
         end = min(first + rows, height)

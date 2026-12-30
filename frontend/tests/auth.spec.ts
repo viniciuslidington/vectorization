@@ -390,6 +390,12 @@ test.describe("Real FastAPI + Postgres + ConsoleMailer auth flow (SPEC-13 §6)",
     await page.reload();
     await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 
+    // An expired access cookie disappears from the browser; the refresh cookie renews it
+    await page.context().clearCookies({ name: "__Host-vz_at" });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+    expect((await page.context().cookies()).some((cookie) => cookie.name === "__Host-vz_at")).toBe(true);
+
     // 7. Logout-all
     await page.goto(`${proxyOrigin}/app/conta`);
     await expect(page.getByRole("heading", { name: "Conta", exact: true })).toBeVisible();

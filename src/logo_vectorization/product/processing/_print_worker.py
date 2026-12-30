@@ -34,7 +34,8 @@ def main() -> None:
         inspect_svg,
         render_svg,
     )
-    from .printing import OUTLINE_BUDGET_EXIT, STANDARD_PRINT_PIXELS, PrintRequest
+    from ._strip_png import STRIP_PIXELS, write_striped_png
+    from .printing import OUTLINE_BUDGET_EXIT, PrintRequest
 
     options, pixels, lengths = json.loads(sys.stdin.buffer.readline(1024))
     if not lengths or any(not 0 < length <= input_limit for length in lengths):
@@ -125,9 +126,8 @@ def main() -> None:
         sys.stdout.buffer.write(ET.tostring(page, encoding="utf-8"))
         return
 
-    if pixels[0] * pixels[1] > STANDARD_PRINT_PIXELS:
-        from ._strip_png import write_striped_png
-
+    # A single render of a whole A2 page at 300 DPI does not fit the memory cap.
+    if pixels[0] * pixels[1] > STRIP_PIXELS:
         write_striped_png(sys.stdout.buffer, page, (pixels[0], pixels[1]), layout.dpi)
         return
 

@@ -5,6 +5,7 @@ import {
   apiClient,
   broadcastAuthSync,
   clearCsrfToken,
+  refreshSessionSingleFlight,
   setCsrfToken,
   unwrapApiResult,
 } from "./client";
@@ -19,9 +20,17 @@ import type {
 
 export const sessionQueryKey = ["v2", "session"] as const;
 
+async function readSession(): Promise<SessionResponse> {
+  return unwrapApiResult(await apiClient.GET("/v2/auth/session"));
+}
+
 export async function fetchSession(): Promise<SessionResponse> {
-  const result = await apiClient.GET("/v2/auth/session");
-  const data = unwrapApiResult(result);
+  let data = await readSession();
+  // This route answers 200 even without an access cookie, so an expired one
+  // looks signed out until the refresh cookie has been tried.
+  if (!data.authenticated && (await refreshSessionSingleFlight())) {
+    data = await readSession();
+  }
   setCsrfToken(data.authenticated && data.csrf_token ? data.csrf_token : null);
   return data;
 }

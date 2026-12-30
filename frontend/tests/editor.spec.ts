@@ -226,6 +226,12 @@ test("3. edits four-logo detection, processes two regions, and downloads indepen
   const svgDownload = await download(page, "Baixar SVG");
   const svgContent = await readFile(await svgDownload.path(), "utf8");
   expect(svgContent).toContain("<svg");
+
+  // A batch of several logos only exports as PDF
+  await page.getByRole("button", { name: "Exportar lote (PDF)" }).click();
+  const batchPrint = page.getByRole("region", { name: "Exportação para impressão" });
+  await expect(batchPrint.getByRole("button", { name: "Baixar PDF vetorial" })).toBeVisible();
+  await expect(batchPrint.getByRole("button", { name: /Baixar PNG/ })).toHaveCount(0);
 });
 
 test("4. exports with custom paper size and outline in advanced export drawer and restores size", async ({ page }) => {

@@ -74,7 +74,7 @@ Cookie-based JWT access (`__Host-vz_at` / `vz_at`) and rotating opaque refresh t
 | `POST /v2/exports` | Creates a physical print/SVG/PNG/PDF export (`Idempotency-Key` required). Fast exports return synchronously; heavy exports (e.g., 600 DPI PNG, batch PDF) queue asynchronously (202). |
 | `GET /v2/exports/{export_id}` | Returns export status and signed download URL when completed. |
 
-Print and outline rendering runs inside a sandboxed subprocess (`logo_vectorization.product.processing._print_worker`) using Typst for PDF, resvg for SVG rasterization, and striped PNG encoding for 600 DPI exports up to 16,384 px / 144M px.
+Print and outline rendering runs inside a sandboxed subprocess (`logo_vectorization.product.processing._print_worker`) using Typst for PDF, resvg for SVG rasterization, and striped PNG encoding above 8 million pixels, for exports up to 16,384 px / 144M px.
 
 ### Health & Observability
 

@@ -159,7 +159,13 @@ async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   const payload = (await response.clone().json().catch(() => null)) as ApiErrorEnvelope | null;
   const code = payload?.error?.code;
 
-  if (response.status === 401 && code === "TOKEN_EXPIRED" && !pathname.endsWith("/v2/auth/refresh")) {
+  // The browser drops the access cookie when it expires, so the API then answers
+  // AUTH_REQUIRED instead of TOKEN_EXPIRED while the refresh cookie is still valid.
+  if (
+    response.status === 401 &&
+    (code === "TOKEN_EXPIRED" || code === "AUTH_REQUIRED") &&
+    !pathname.endsWith("/v2/auth/refresh")
+  ) {
     const refreshed = await refreshSessionSingleFlight();
     if (refreshed) {
       const retriedRequest = attachCsrf(retrySnapshot);
@@ -176,11 +182,7 @@ async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
     return response;
   }
 
-  if (
-    response.status === 401 &&
-    (code === "AUTH_REQUIRED" || code === "SESSION_REVOKED") &&
-    !pathname.endsWith("/v2/auth/session")
-  ) {
+  if (response.status === 401 && code === "SESSION_REVOKED") {
     handleAuthLost();
   }
 

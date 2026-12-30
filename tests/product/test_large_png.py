@@ -9,7 +9,7 @@ from logo_vectorization.product.processing import _strip_png
 
 def test_stripes_match_full_render_and_keep_alpha_and_density(monkeypatch):
     width, height = 96, 108
-    monkeypatch.setattr(_strip_png, "_STRIP_PIXELS", width * 13)
+    monkeypatch.setattr(_strip_png, "STRIP_PIXELS", width * 13)
     svg = """
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 59.4">
       <svg x="4" y="8" width="30" height="36" viewBox="0 0 30 36" overflow="hidden">

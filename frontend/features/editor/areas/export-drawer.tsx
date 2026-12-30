@@ -394,14 +394,17 @@ export function ExportDrawer({
             <PrinterIcon size={16} aria-hidden="true" />
             Baixar PDF vetorial
           </Button>
-          <Button
-            type="button"
-            variant="outlined"
-            disabled={!validSize || isGenerating}
-            onClick={() => void startExport("png")}
-          >
-            Baixar PNG ({effectiveDpi} DPI)
-          </Button>
+          {/* The API only exports a whole batch as PDF. */}
+          {target?.kind === "asset" ? (
+            <Button
+              type="button"
+              variant="outlined"
+              disabled={!validSize || isGenerating}
+              onClick={() => void startExport("png")}
+            >
+              Baixar PNG ({effectiveDpi} DPI)
+            </Button>
+          ) : null}
         </div>
       </section>
     </Drawer>

@@ -11,6 +11,8 @@ type MockAuthState = {
   resendCalls: number;
   lastCsrfHeader: string | null;
   forceTokenExpiredOnce: boolean;
+  /** The browser dropped the access cookie; the refresh cookie is still valid. */
+  accessCookieExpired: boolean;
 };
 
 async function assertNoSeriousA11yViolations(page: Page, routeLabel: string) {
@@ -30,6 +32,7 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
     resendCalls: 0,
     lastCsrfHeader: null,
     forceTokenExpiredOnce: false,
+    accessCookieExpired: false,
     ...initial,
   };
 
@@ -147,13 +150,14 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
     const path = url.pathname;
 
     if (path === "/v2/auth/session" && request.method() === "GET") {
+      const signedIn = state.authenticated && !state.accessCookieExpired;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          authenticated: state.authenticated,
-          csrf_token: state.authenticated ? state.csrfToken : "",
-          user: state.authenticated
+          authenticated: signedIn,
+          csrf_token: signedIn ? state.csrfToken : "",
+          user: signedIn
             ? {
                 id: "usr-1",
                 email: "ana@grafica.example",
@@ -263,6 +267,16 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
 
     if (path === "/v2/auth/verify-email/resend" && request.method() === "POST") {
       state.lastCsrfHeader = request.headers()["x-csrf-token"] ?? null;
+      if (state.accessCookieExpired) {
+        await route.fulfill({
+          status: 401,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "AUTH_REQUIRED", message: "Autenticação necessária." },
+          }),
+        });
+        return;
+      }
       if (state.forceTokenExpiredOnce) {
         state.forceTokenExpiredOnce = false;
         await route.fulfill({
@@ -281,6 +295,17 @@ async function setupMockAuth(page: Page, initial?: Partial<MockAuthState>): Prom
 
     if (path === "/v2/auth/refresh" && request.method() === "POST") {
       state.refreshCalls += 1;
+      if (!state.authenticated) {
+        await route.fulfill({
+          status: 401,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "AUTH_REQUIRED", message: "Sessão não encontrada." },
+          }),
+        });
+        return;
+      }
+      state.accessCookieExpired = false;
       await route.fulfill({ status: 204 });
       return;
     }
@@ -367,12 +392,38 @@ test("handles signup, password strength, 409 conflict links, and unverified bann
   await expect(page.getByText(/Confirme seu email para liberar exportações para impressão/)).toBeVisible();
 
   // Force a single 401 TOKEN_EXPIRED on resend to verify single-flight refresh + X-CSRF-Token retry
+  state.refreshCalls = 0;
   state.forceTokenExpiredOnce = true;
   await page.getByRole("button", { name: "Reenviar email" }).click();
   await expect(page.getByText(/Enviamos um novo link de confirmação/).first()).toBeVisible();
   expect(state.refreshCalls).toBe(1);
   expect(state.resendCalls).toBe(1);
   expect(state.lastCsrfHeader).toBe(state.csrfToken);
+});
+
+test("renews the session from the refresh cookie after the access cookie expires", async ({ page }) => {
+  const state = await setupMockAuth(page, { authenticated: true, accessCookieExpired: true });
+
+  // Page load: the session route reports signed out until the refresh succeeds
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+  expect(state.refreshCalls).toBe(1);
+
+  // Open page: a request answered with AUTH_REQUIRED is refreshed and repeated
+  state.refreshCalls = 0;
+  state.accessCookieExpired = true;
+  await page.getByRole("button", { name: "Reenviar email" }).click();
+  await expect(page.getByText(/Enviamos um novo link de confirmação/).first()).toBeVisible();
+  expect(state.refreshCalls).toBe(1);
+  expect(state.resendCalls).toBe(1);
+  expect(state.lastCsrfHeader).toBe(state.csrfToken);
+
+  // Refresh cookie gone too: the person goes to the login page
+  state.authenticated = false;
+  state.accessCookieExpired = true;
+  await page.reload();
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2Fapp$/);
 });
 
 test("handles forgot password, reset password, and verify email flows + axe", async ({ page }) => {
