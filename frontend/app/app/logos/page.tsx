@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
-import { SparkleIcon } from "@phosphor-icons/react/ssr";
+import { ShapesIcon } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useState } from "react";
 import { appCopy } from "../../../content/app.pt-BR";
@@ -28,7 +28,7 @@ export default function LogosPage() {
   const items = assets.data?.items ?? [];
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="ui-stack">
       <PageHeader
         title={appCopy.logos.title}
         description={appCopy.logos.subtitle}
@@ -52,18 +52,12 @@ export default function LogosPage() {
       />
 
       {assets.isPending ? (
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }} role="status">
-          <CircularProgress size={20} />
-          <span className="body-3">Carregando logos…</span>
+        <div className="ui-loading" role="status">
+          <CircularProgress size={18} />
+          <span className="caption-2">Carregando logos…</span>
         </div>
       ) : items.length > 0 ? (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 16rem), 1fr))",
-            gap: "1rem",
-          }}
-        >
+        <div className="ui-card-grid">
           {items.map((asset) => (
             <LogoTile
               key={asset.id}
@@ -84,7 +78,7 @@ export default function LogosPage() {
         </div>
       ) : (
         <EmptyState
-          icon={<SparkleIcon size={26} weight="duotone" />}
+          icon={<ShapesIcon size={18} />}
           title={appCopy.logos.emptyTitle}
           description={appCopy.logos.emptyDescription}
           primaryAction={

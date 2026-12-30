@@ -90,10 +90,7 @@ export function RegionsSidebar({
     <div className="workspace-inspector">
       <Paper component="aside" className="panel" aria-label="Regiões da página">
         <div className="panel-head">
-          <div>
-            <h2 className="title-3">Regiões</h2>
-            <p className="caption-2">{regions.length} nesta página</p>
-          </div>
+          <h2 className="title-3">Regiões</h2>
           {isAdvanced ? (
             <Button
               type="button"
@@ -102,12 +99,13 @@ export function RegionsSidebar({
               disabled={busy || marked.size < 2 || mergeBlocked}
               onClick={merge}
             >
-              <StackPlusIcon size={15} aria-hidden="true" />
+              <StackPlusIcon size={16} aria-hidden="true" />
               Mesclar ({marked.size})
             </Button>
           ) : null}
         </div>
 
+        <div className="panel-body">
         <div className="field-row">
           {pages.length > 1 ? (
             <label className="field" htmlFor={pageSelectId}>
@@ -198,6 +196,7 @@ export function RegionsSidebar({
             })}
           </ul>
         )}
+        </div>
       </Paper>
 
       <Paper component="aside" className="panel" aria-label="Ajuste da região">
@@ -211,9 +210,9 @@ export function RegionsSidebar({
         </div>
 
         {!selected ? (
-          <p className="caption-2">Selecione uma região na lista ou na prévia para ajustar.</p>
+          <p className="panel-body caption-2">Selecione uma região na lista ou na prévia para ajustar</p>
         ) : (
-          <div style={{ display: "grid", gap: "0.9rem" }}>
+          <div className="panel-body">
             <label className="field" htmlFor={regionBgId}>
               <span className="field-label">Fundo da região</span>
               <select
@@ -233,21 +232,21 @@ export function RegionsSidebar({
 
             {canConfirmCrop && confirmCrop ? (
               <Button type="button" variant="contained" size="small" disabled={busy} onClick={confirmCrop}>
-                <CheckIcon size={15} aria-hidden="true" />
+                <CheckIcon size={16} aria-hidden="true" />
                 Confirmar recorte
               </Button>
             ) : null}
 
             {canUseWholeImage && useWholeImage ? (
               <Button type="button" variant="outlined" size="small" disabled={busy} onClick={useWholeImage}>
-                <CornersOutIcon size={15} aria-hidden="true" />
+                <CornersOutIcon size={16} aria-hidden="true" />
                 Usar imagem inteira
               </Button>
             ) : null}
 
             {isAdvanced ? (
               <>
-                <div className="button-group">
+                <div className="ui-actions">
                   <Button
                     type="button"
                     variant="outlined"
@@ -255,7 +254,7 @@ export function RegionsSidebar({
                     disabled={busy || pendingBounds}
                     onClick={() => split("vertical")}
                   >
-                    <ArrowsHorizontalIcon size={15} aria-hidden="true" />
+                    <ArrowsHorizontalIcon size={16} aria-hidden="true" />
                     Dividir vertical
                   </Button>
                   <Button
@@ -265,7 +264,7 @@ export function RegionsSidebar({
                     disabled={busy || pendingBounds}
                     onClick={() => split("horizontal")}
                   >
-                    <ArrowsVerticalIcon size={15} aria-hidden="true" />
+                    <ArrowsVerticalIcon size={16} aria-hidden="true" />
                     Dividir horizontal
                   </Button>
                 </div>
@@ -290,7 +289,7 @@ export function RegionsSidebar({
                 </div>
 
                 {pendingBounds ? (
-                  <div style={{ display: "grid", gap: "0.5rem" }}>
+                  <div className="pending-bounds">
                     <p className="caption-2" role="status">
                       Os limites serão aplicados ao salvar ou processar.
                     </p>

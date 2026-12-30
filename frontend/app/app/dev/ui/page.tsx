@@ -1,8 +1,7 @@
 "use client";
 
 import Button from "@mui/material/Button";
-import Paper from "@mui/material/Paper";
-import { SparkleIcon } from "@phosphor-icons/react/ssr";
+import { ShapesIcon } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import { appCopy } from "../../../../content/app.pt-BR";
 import {
@@ -30,7 +29,7 @@ export default function DevUiShowcasePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="ui-stack">
       <PageHeader
         title={appCopy.devUi.title}
         description={appCopy.devUi.subtitle}
@@ -53,9 +52,9 @@ export default function DevUiShowcasePage() {
         }
       />
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
+      <section className="ui-section">
         <h2 className="title-3">Tokens de status e atalhos</h2>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <div className="ui-actions">
           <StatusBadge status="approved" />
           <StatusBadge status="review" />
           <StatusBadge status="processing" />
@@ -63,15 +62,15 @@ export default function DevUiShowcasePage() {
           <StatusBadge status="ready" />
           <StatusBadge status="archived" />
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem" }}>
+        <div className="ui-actions">
           <KeyboardHint keys={["Ctrl", "Z"]} label="Desfazer" />
           <KeyboardHint keys={["?"]} label="Atalhos" />
         </div>
-      </Paper>
+      </section>
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
+      <section className="ui-section">
         <h2 className="title-3">Medidor de uso e divulgação progressiva</h2>
-        <div style={{ display: "grid", gap: "1rem", maxWidth: "28rem" }}>
+        <div className="ui-form">
           <UsageMeter label="Regiões processadas" used={18} limit={50} />
           <UsageMeter label="Cota próxima do limite" used={42} limit={50} hint="Renova em 1º de janeiro" />
           <UsageMeter label="Limite atingido" used={50} limit={50} />
@@ -79,7 +78,7 @@ export default function DevUiShowcasePage() {
         <Disclosure label="Modo avançado (DPI e métricas)">
           <p className="caption-2">Controles de DPI, contorno em mm e métricas SSIM/IoU aparecem aqui.</p>
         </Disclosure>
-      </Paper>
+      </section>
 
       <div className="ui-card-grid">
         <ProjectCard
@@ -110,10 +109,10 @@ export default function DevUiShowcasePage() {
       <FileDropzone onSelectFile={(file) => showToast({ message: `Selecionado: ${file.name}`, severity: "info" })} />
 
       <EmptyState
-        icon={<SparkleIcon size={24} weight="duotone" />}
+        icon={<ShapesIcon size={18} />}
         title="Estado vazio de exemplo"
         description="Orientação em linguagem simples para o primeiro uso."
-        steps={["1. Envie o PDF.", "2. Revise os recortes.", "3. Exporte em SVG ou PDF."]}
+        steps={["Envie o PDF", "Revise os recortes", "Exporte em SVG ou PDF"]}
       />
 
       <ConfirmDialog

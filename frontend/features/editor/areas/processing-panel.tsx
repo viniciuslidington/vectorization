@@ -3,7 +3,6 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
-import Paper from "@mui/material/Paper";
 import { ArrowClockwiseIcon, ArrowLeftIcon, StopIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef } from "react";
 import type { JobDetailView, JobStage } from "../../../lib/api/types";
@@ -53,16 +52,16 @@ export function ProcessingPanel({
   const isActive = job.status === "queued" || job.status === "running";
 
   return (
-    <Paper component="section" className="panel" aria-label="Processamento" sx={{ p: 5, display: "grid", gap: 3 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
+    <section className="ui-section" aria-label="Processamento">
+      <div className="ui-section-head">
         <div>
           <h2 className="title-3">Vetorizando sua seleção</h2>
-          <p className="body-3" role="status">
+          <p className="caption-2 tabular-nums" role="status">
             {stageLabel} · {job.finished} de {job.total} regiões
           </p>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <div className="ui-actions">
           {isActive ? (
             <Button type="button" variant="outlined" color="error" disabled={cancelling} onClick={onCancel}>
               <StopIcon size={16} aria-hidden="true" />
@@ -88,7 +87,7 @@ export function ProcessingPanel({
           severity="warning"
           action={
             <Button type="button" color="inherit" size="small" onClick={onRetryPoll}>
-              <ArrowClockwiseIcon size={14} aria-hidden="true" />
+              <ArrowClockwiseIcon size={16} aria-hidden="true" />
               Retomar consulta
             </Button>
           }
@@ -100,8 +99,8 @@ export function ProcessingPanel({
       {job.error_message && !isActive ? <Alert severity="error">{job.error_message}</Alert> : null}
 
       <p className="caption-2">
-        Você pode continuar navegando enquanto o processamento termina em segundo plano.
+        Você pode continuar navegando enquanto o processamento termina em segundo plano
       </p>
-    </Paper>
+    </section>
   );
 }

@@ -6,8 +6,9 @@
 
   /* Legacy & shared semantic aliases */
   --line: var(--mui-palette-divider);
-  --line-strong: #c8c4bc;
+  --line-strong: rgb(35 33 31 / 22%);
   --muted: var(--mui-palette-text-secondary);
+  --faint: #6b655c;
   --accent: var(--mui-palette-primary-main);
   --accent-dark: var(--mui-palette-primary-dark);
   --accent-pale: var(--mui-palette-primary-light);
@@ -17,10 +18,10 @@
   /* Surface & neutral scale */
   --surface-canvas: var(--mui-palette-background-default);
   --surface-paper: var(--mui-palette-background-paper);
-  --surface-subtle: #f8f7f4;
+  --surface-subtle: #f5f2ea;
   --surface-raised: #eeebe3;
-  --surface-dark: #18181f;
-  --surface-dark-fg: #f7f6f9;
+  --surface-dark: #23211f;
+  --surface-dark-fg: #fffdf8;
 
   /* Semantic status tokens (WCAG AA compliant) */
   --status-success-bg: var(--mui-palette-success-light);
@@ -31,8 +32,8 @@
   --status-error-fg: var(--mui-palette-error-dark);
   --status-info-bg: var(--mui-palette-info-light);
   --status-info-fg: var(--mui-palette-info-dark);
-  --status-neutral-bg: #efede8;
-  --status-neutral-fg: #3b3b42;
+  --status-neutral-bg: var(--surface-raised);
+  --status-neutral-fg: var(--faint);
 
   /* Spacing scale (4px base) */
   --space-1: 0.25rem;
@@ -45,6 +46,11 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
+  /* Crop marks: the one place, with selection and focus, where violet appears */
+  --mark-color: var(--accent-dark);
+  --mark-size: 0.75rem;
+  --mark-weight: 1px;
+
   /* Radii */
   --radius-sm: 4px;
   --radius-md: 8px;
@@ -53,9 +59,9 @@
   --radius-full: 9999px;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgb(32 33 39 / 5%);
-  --shadow-md: 0 4px 14px rgb(32 33 39 / 8%);
-  --shadow-lg: 0 12px 32px rgb(32 33 39 / 12%);
+  --shadow-sm: 0 1px 2px rgb(35 33 31 / 5%);
+  --shadow-md: 0 8px 24px rgb(35 33 31 / 8%);
+  --shadow-lg: 0 12px 32px rgb(35 33 31 / 12%);
 
   /* Motion */
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
@@ -80,6 +86,7 @@
   --line: #32323e;
   --line-strong: #464656;
   --muted: #b4b4c0;
+  --faint: #a0a0ad;
   --panel: var(--surface-paper);
   --accent: #9a82f6;
   --accent-dark: #c5b6ff;
@@ -106,6 +113,8 @@
 :not(.MuiInputBase-input) { box-sizing: border-box; }
 body { margin: 0; }
 h1, h2, h3, p, figure, ul { margin: 0; }
+/* MUI styles sit in a CSS layer, so the reset above beats the theme here. */
+.MuiFormHelperText-root { margin-top: 0.5rem; }
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
 button:not(.MuiButton-root), :is(select, input):not(.MuiInputBase-input) { font: inherit; }
@@ -115,11 +124,11 @@ button:not(.MuiButton-root):disabled { cursor: default; opacity: .55; }
 input[type="checkbox"] { margin: 0; flex-shrink: 0; inline-size: 16px; block-size: 16px; accent-color: var(--accent); }
 
 /* Formalized Typography Scale (UX-01) */
-.heading-1 { font-size: clamp(2.25rem, 4.5vw, 3.5rem); line-height: 1.08; font-weight: 600; letter-spacing: -0.03em; }
-.heading-2 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
-.heading-3 { font-size: 1.75rem; line-height: 2.125rem; font-weight: 600; letter-spacing: -0.02em; }
-.heading-4 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; letter-spacing: -0.015em; }
-.heading-5 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }
+.heading-1 { font-size: clamp(2.25rem, 4.5vw, 3.5rem); line-height: 1.08; font-weight: 500; letter-spacing: -0.03em; }
+.heading-2 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; }
+.heading-3 { font-size: 2rem; line-height: 2.375rem; font-weight: 500; letter-spacing: -0.02em; }
+.heading-4 { font-size: 1.75rem; line-height: 2.125rem; font-weight: 500; letter-spacing: -0.015em; }
+.heading-5 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
 .title-3 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .title-4 { font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
 .body-1 { font-size: 1.125rem; line-height: 1.75rem; color: var(--muted); }
@@ -133,3 +142,53 @@ input[type="checkbox"] { margin: 0; flex-shrink: 0; inline-size: 16px; block-siz
 .tabular-nums { font-variant-numeric: tabular-nums; }
 
 .button-group { flex-wrap: wrap; }
+
+/* Trim marks on the four corners. The host sets its own positioning. */
+.crop-marks::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--mark-weight));
+  pointer-events: none;
+  --h: linear-gradient(var(--mark-color), var(--mark-color));
+  background:
+    var(--h) 0 0 / var(--mark-size) var(--mark-weight),
+    var(--h) 0 0 / var(--mark-weight) var(--mark-size),
+    var(--h) 100% 0 / var(--mark-size) var(--mark-weight),
+    var(--h) 100% 0 / var(--mark-weight) var(--mark-size),
+    var(--h) 0 100% / var(--mark-size) var(--mark-weight),
+    var(--h) 0 100% / var(--mark-weight) var(--mark-size),
+    var(--h) 100% 100% / var(--mark-size) var(--mark-weight),
+    var(--h) 100% 100% / var(--mark-weight) var(--mark-size);
+  background-repeat: no-repeat;
+}
+
+/* Accessibility helpers, used by the app, auth and public layouts */
+.ui-skip-link {
+  position: absolute;
+  z-index: var(--z-toast);
+  inset: var(--space-2) auto auto var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-paper);
+  color: var(--accent-dark);
+  border: 1px solid var(--accent);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.ui-skip-link:focus {
+  transform: none;
+}
+
+.ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

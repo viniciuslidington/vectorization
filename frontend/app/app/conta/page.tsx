@@ -2,8 +2,6 @@
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Divider from "@mui/material/Divider";
-import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -123,13 +121,13 @@ export default function ContaPage() {
   }
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="ui-stack">
       <PageHeader title={appCopy.account.title} description={appCopy.account.subtitle} />
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
+      <section className="ui-section">
+        <div className="ui-section-head">
           <h2 className="title-3">{appCopy.account.profileHeading}</h2>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <div className="ui-actions">
             <StatusBadge
               status={user?.email_verified ? "approved" : "review"}
               label={user?.email_verified ? appCopy.account.verifiedLabel : appCopy.account.unverifiedLabel}
@@ -158,7 +156,7 @@ export default function ContaPage() {
           </div>
         </div>
 
-        <form onSubmit={(event) => void handleSaveProfile(event)} style={{ display: "grid", gap: "1rem", maxWidth: "28rem" }}>
+        <form onSubmit={(event) => void handleSaveProfile(event)} className="ui-form">
           <TextField label={appCopy.account.emailLabel} value={user?.email ?? ""} disabled fullWidth />
           <TextField
             label={appCopy.account.nameLabel}
@@ -172,13 +170,13 @@ export default function ContaPage() {
             </Button>
           </div>
         </form>
-      </Paper>
+      </section>
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
+      <section className="ui-section">
         <h2 className="title-3">{appCopy.account.securityHeading}</h2>
 
-        <form onSubmit={(event) => void handlePasswordSubmit(event)} style={{ display: "grid", gap: "1rem", maxWidth: "28rem" }}>
-          <p className="body-2">
+        <form onSubmit={(event) => void handlePasswordSubmit(event)} className="ui-form">
+          <p className="caption-2">
             {user?.has_password ? appCopy.account.passwordStatusSet : appCopy.account.passwordStatusUnset}
           </p>
           {user?.has_password ? (
@@ -213,9 +211,7 @@ export default function ContaPage() {
           </div>
         </form>
 
-        <Divider />
-
-        <div style={{ display: "grid", gap: "0.75rem" }}>
+        <div className="ui-subsection">
           <h3 className="title-4">{appCopy.account.googleHeading}</h3>
           <p className="caption-2">
             {googleLinked ? appCopy.account.googleLinked : appCopy.account.googleUnlinked}
@@ -239,31 +235,20 @@ export default function ContaPage() {
           </div>
         </div>
 
-        <Divider />
-
-        <div style={{ display: "grid", gap: "0.75rem" }}>
+        <div className="ui-subsection">
           <h3 className="title-4">{appCopy.account.sessionsHeading}</h3>
           {(sessions.data?.items ?? []).length > 0 ? (
-            <div style={{ display: "grid", gap: "0.5rem" }}>
+            <div className="ui-rows">
               {sessions.data?.items.map((item) => (
                 <div
                   key={item.id}
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "0.75rem",
-                    padding: "0.75rem",
-                    border: "1px solid var(--mui-palette-divider)",
-                    borderRadius: "var(--radius-2, 8px)",
-                  }}
+                  className="ui-row"
                 >
-                  <div>
-                    <p className="body-3">
+                  <div className="ui-row-copy">
+                    <p className="title-4">
                       {item.user_agent || "Navegador"} {item.current ? "· Dispositivo atual" : ""}
                     </p>
-                    <p className="caption-5">
+                    <p className="caption-5 tabular-nums">
                       {item.ip_prefix ? `IP ${item.ip_prefix} · ` : ""}
                       Último uso:{" "}
                       {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(
@@ -287,7 +272,7 @@ export default function ContaPage() {
             </div>
           ) : null}
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+          <div className="ui-actions">
             <Button
               type="button"
               variant="outlined"
@@ -310,17 +295,11 @@ export default function ContaPage() {
             </Button>
           </div>
         </div>
-      </Paper>
+      </section>
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
+      <section className="ui-section">
         <h2 className="title-3">{appCopy.account.usageHeading}</h2>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))",
-            gap: "1rem",
-          }}
-        >
+        <div className="ui-usage-grid">
           <UsageMeter
             label={appCopy.home.usageRegionsLabel}
             used={usage.data?.regions_used ?? 0}
@@ -333,11 +312,11 @@ export default function ContaPage() {
             unit="MiB"
           />
         </div>
-      </Paper>
+      </section>
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
+      <section className="ui-section">
         <h2 className="title-3">{appCopy.account.dataHeading}</h2>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+        <div className="ui-actions">
           <Button type="button" variant="outlined" onClick={handleExportPersonalData}>
             {appCopy.account.exportData}
           </Button>
@@ -345,7 +324,7 @@ export default function ContaPage() {
             {appCopy.account.deleteAccount}
           </Button>
         </div>
-      </Paper>
+      </section>
 
       <ConfirmDialog
         open={confirmLogoutAll}

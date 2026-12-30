@@ -5,8 +5,8 @@ import Paper from "@mui/material/Paper";
 import { ScissorsIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
-import { apiBaseUrl } from "../../../lib/api/client";
 import type { Box, PageViewV2, RegionV2 } from "../../../lib/api/types";
+import { resolveApiMediaUrl } from "../media-url";
 
 function boxStyle(raw: number[]): CSSProperties {
   const [left = 0, top = 0, right = 1, bottom = 1] = raw;
@@ -28,12 +28,6 @@ function point(event: PointerEvent<HTMLDivElement>): Point {
 
 function cropBox([x, y]: Point, [endX, endY]: Point): Box {
   return [Math.min(x, endX), Math.min(y, endY), Math.max(x, endX), Math.max(y, endY)];
-}
-
-export function resolveApiMediaUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
-  return `${apiBaseUrl()}${url}`;
 }
 
 export function PageCanvas({
@@ -84,9 +78,7 @@ export function PageCanvas({
       <div className="panel-head">
         <div>
           <h2 className="title-3">Página {page.index + 1}</h2>
-          <p className="caption-2">
-            {framed ? "Moldura externa detectada" : `${page.detection.instances.length} candidatas detectadas`}
-          </p>
+          {framed ? <p className="caption-2">Moldura externa detectada</p> : null}
         </div>
         <div className="button-group">
           {active && src ? (
@@ -103,7 +95,7 @@ export function PageCanvas({
               {drawing ? "Cancelar desenho" : "Desenhar recorte"}
             </Button>
           ) : null}
-          <label className="inline-control caption-1">
+          <label className="inline-control title-4">
             <input type="checkbox" checked={original} onChange={(event) => setOriginal(event.target.checked)} />
             Contornos originais
           </label>
@@ -129,7 +121,7 @@ export function PageCanvas({
             {regions.map((region, index) => (
               <button
                 type="button"
-                className="region-box"
+                className={region.id === active ? "region-box crop-marks" : "region-box"}
                 key={region.id}
                 data-enabled={region.enabled}
                 data-active={region.id === active}
@@ -192,7 +184,7 @@ export function PageCanvas({
         </p>
       ) : null}
 
-      <div className="canvas-foot caption-4">
+      <div className="canvas-foot caption-5">
         <span className="legend">
           <i aria-hidden="true" /> Região de trabalho
         </span>

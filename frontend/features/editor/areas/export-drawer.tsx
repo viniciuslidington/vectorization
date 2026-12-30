@@ -15,6 +15,7 @@ import { V2ApiError } from "../../../lib/api/client";
 import { useExport, useExportStatus, useUsage } from "../../../lib/api/hooks";
 import type { ExportFormat, OutlineStyle, PrintDpi } from "../../../lib/api/types";
 import { useToast } from "../../../ui";
+import "../results.css";
 import { downloadFromUrl } from "../export/download-url";
 import {
   defaultPaper,
@@ -192,13 +193,13 @@ export function ExportDrawer({
       onClose={onClose}
       slotProps={{
         paper: {
-          sx: { width: { xs: "100%", sm: 420 }, p: 4, display: "grid", gap: 3, alignContent: "start" },
+          sx: { width: { xs: "100%", sm: 420 }, p: 6, display: "grid", gap: 6, alignContent: "start" },
         },
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
-        <div style={{ minWidth: 0 }}>
-          <h2 className="title-3" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <div className="export-head">
+        <div>
+          <h2 className="heading-5">
             Exportar {target?.name ?? "logo"}
           </h2>
           <p className="caption-2">
@@ -206,12 +207,12 @@ export function ExportDrawer({
           </p>
         </div>
         <IconButton aria-label="Fechar painel de exportação" onClick={onClose}>
-          <XIcon size={20} aria-hidden="true" />
+          <XIcon size={18} aria-hidden="true" />
         </IconButton>
       </div>
 
       {target?.kind === "asset" ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <div className="ui-actions">
           <Button
             type="button"
             variant="contained"
@@ -235,25 +236,15 @@ export function ExportDrawer({
 
       <Divider />
 
-      <section aria-label="Exportação para impressão" style={{ display: "grid", gap: "1rem" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+      <section aria-label="Exportação para impressão" className="export-print">
+        <div className="ui-section-head">
           <h3 className="title-4">Para impressão</h3>
           <span className="caption-5 tabular-nums">{sizeLabel(previewW, previewH)}</span>
         </div>
 
-        <div
-          style={{
-            border: "1px solid var(--mui-palette-divider)",
-            borderRadius: "var(--radius-2, 8px)",
-            padding: "1rem",
-            display: "grid",
-            placeItems: "center",
-            background: "var(--mui-palette-background-default)",
-          }}
-        >
+        <div className="export-sheet">
           <svg
             viewBox={`0 0 ${previewW} ${previewH}`}
-            style={{ maxHeight: 140, maxWidth: "100%", border: "1px solid #cbd5e1", background: "#fff" }}
             role="img"
             aria-label={`Prévia da folha ${previewW} por ${previewH} mm com margem de ${previewMargin} mm`}
           >
@@ -262,8 +253,6 @@ export function ExportDrawer({
               y={previewMargin}
               width={Math.max(1, previewW - previewMargin * 2)}
               height={Math.max(1, previewH - previewMargin * 2)}
-              fill="none"
-              stroke="#94a3b8"
               strokeDasharray="6 4"
               strokeWidth={Math.max(1, Math.min(previewW, previewH) * 0.006)}
             />
@@ -296,7 +285,7 @@ export function ExportDrawer({
             ))}
           </TextField>
         ) : (
-          <div style={{ display: "grid", gap: "0.75rem" }}>
+          <div className="export-print">
             <TextField
               select
               size="small"
@@ -314,7 +303,7 @@ export function ExportDrawer({
             </TextField>
 
             {preset === "custom" ? (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+              <div className="export-pair">
                 <TextField
                   size="small"
                   type="number"
@@ -334,7 +323,7 @@ export function ExportDrawer({
               </div>
             ) : null}
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+            <div className="export-pair">
               <TextField
                 size="small"
                 type="number"
@@ -374,7 +363,7 @@ export function ExportDrawer({
         )}
 
         {isGenerating ? (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }} role="status">
+          <div className="ui-loading" role="status">
             <CircularProgress size={18} />
             <span className="body-3">Gerando…</span>
           </div>
@@ -395,10 +384,10 @@ export function ExportDrawer({
           </Alert>
         ) : null}
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <div className="ui-actions">
           <Button
             type="button"
-            variant="contained"
+            variant={target?.kind === "job" ? "contained" : "outlined"}
             disabled={!validSize || isGenerating}
             onClick={() => void startExport("pdf")}
           >

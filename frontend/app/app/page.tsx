@@ -3,8 +3,7 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Paper from "@mui/material/Paper";
-import { SparkleIcon } from "@phosphor-icons/react/ssr";
+import { ShapesIcon } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -73,7 +72,7 @@ export default function AppHomePage() {
   const storageLimitMiB = Math.max(1, Math.round((usage.data?.storage_bytes_limit ?? 200 * 1024 * 1024) / (1024 * 1024)));
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="ui-stack">
       <PageHeader title={appCopy.home.title} description={appCopy.home.subtitle} />
 
       <FileDropzone
@@ -87,15 +86,9 @@ export default function AppHomePage() {
 
       {uploadError ? <Alert severity="error">{uploadError}</Alert> : null}
 
-      <Paper sx={{ p: 5, display: "grid", gap: 4 }}>
+      <section className="ui-section" aria-label={appCopy.home.usageTitle}>
         <h2 className="title-3">{appCopy.home.usageTitle}</h2>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))",
-            gap: "1rem",
-          }}
-        >
+        <div className="ui-usage-grid">
           <UsageMeter
             label={appCopy.home.usageRegionsLabel}
             used={usage.data?.regions_used ?? 0}
@@ -108,10 +101,10 @@ export default function AppHomePage() {
             unit="MiB"
           />
         </div>
-      </Paper>
+      </section>
 
-      <section aria-labelledby="recent-projects-heading" style={{ display: "grid", gap: "1rem" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
+      <section aria-labelledby="recent-projects-heading" className="ui-stack ui-stack-tight">
+        <div className="ui-section-head">
           <h2 id="recent-projects-heading" className="title-3">
             {appCopy.home.recentProjectsTitle}
           </h2>
@@ -121,18 +114,12 @@ export default function AppHomePage() {
         </div>
 
         {projects.isPending ? (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }} role="status">
+          <div className="ui-loading" role="status">
             <CircularProgress size={18} />
-            <span className="body-3">Carregando projetos…</span>
+            <span className="caption-2">Carregando projetos…</span>
           </div>
         ) : recentItems.length > 0 ? (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 17rem), 1fr))",
-              gap: "1rem",
-            }}
-          >
+          <div className="ui-card-grid">
             {recentItems.slice(0, 6).map((project) => (
               <ProjectCard
                 key={project.id}
@@ -147,7 +134,7 @@ export default function AppHomePage() {
           </div>
         ) : (
           <EmptyState
-            icon={<SparkleIcon size={26} weight="duotone" />}
+            icon={<ShapesIcon size={18} />}
             title={appCopy.home.firstUse.title}
             description={appCopy.home.firstUse.description}
             steps={appCopy.home.firstUse.steps}

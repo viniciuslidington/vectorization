@@ -117,7 +117,7 @@ export function CadastroForm() {
           disabled={register.isPending}
         />
 
-        <div style={{ display: "grid", gap: "0.5rem" }}>
+        <div className="auth-field-group">
           <TextField
             required
             fullWidth

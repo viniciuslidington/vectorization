@@ -4,7 +4,6 @@ import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import FormControlLabel from "@mui/material/FormControlLabel";
-import Paper from "@mui/material/Paper";
 import Switch from "@mui/material/Switch";
 import {
   ArrowCounterClockwiseIcon,
@@ -277,7 +276,7 @@ export function EditorPage() {
     stepHint = "Detectando logos no seu arquivo.";
   } else if (step === "editing" && doc) {
     stepHint = draft.enabledCount
-      ? "Confira as regiões marcadas. Processar seleção salva os ajustes e inicia a vetorização."
+      ? "Confira as regiões marcadas. Vetorizar salva os ajustes e inicia o processamento."
       : "Marque uma região ou desenhe um recorte na prévia para continuar.";
     if (!doc.candidate_count) stepHint = "Nenhum logo foi detectado. Escolha outro arquivo.";
     if (draft.tooManyRegions) stepHint = `Reduza a seleção a ${MAX_JOB_REGIONS} regiões para continuar.`;
@@ -290,17 +289,16 @@ export function EditorPage() {
   const combinedError = errorMessage || draft.draftError;
 
   return (
-    <div className="workbench" style={{ display: "grid", gap: "1.25rem" }}>
+    <div className="workbench">
       <PageHeader
         title={doc ? doc.filename_display : "Editor de vetorização"}
-        description={stepHint}
         breadcrumbs={[
           { label: "Projetos", href: "/app/projetos" },
           ...(doc ? [{ label: "Projeto", href: `/app/projeto?id=${encodeURIComponent(doc.project_id)}` }] : []),
           { label: doc ? doc.filename_display : "Editor" },
         ]}
         actions={
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+          <div className="ui-actions">
             <FormControlLabel
               control={
                 <Switch
@@ -339,10 +337,10 @@ export function EditorPage() {
           onSelectFile={(file) => void handleUpload(file)}
         />
       ) : documentQuery.isPending ? (
-        <Paper sx={{ p: 5, display: "flex", alignItems: "center", gap: 2 }} role="status">
-          <CircularProgress size={20} />
-          <span className="body-3">Carregando documento…</span>
-        </Paper>
+        <div className="ui-section ui-loading" role="status">
+          <CircularProgress size={18} />
+          <span className="caption-2">Carregando documento…</span>
+        </div>
       ) : documentQuery.isError || !doc ? (
         <Alert severity="error">
           {documentQuery.error instanceof V2ApiError
@@ -350,16 +348,16 @@ export function EditorPage() {
             : "Não foi possível carregar o documento."}
         </Alert>
       ) : doc.status === "inspecting" ? (
-        <Paper sx={{ p: 5, display: "flex", alignItems: "center", gap: 2 }} role="status">
-          <CircularProgress size={20} />
+        <div className="ui-section ui-loading" role="status">
+          <CircularProgress size={18} />
           <div>
             <p className="title-4">Analisando documento…</p>
-            <p className="caption-2">Detectando regiões e gerando prévias de alta resolução.</p>
+            <p className="caption-2">Detectando regiões e gerando prévias de alta resolução</p>
           </div>
-        </Paper>
+        </div>
       ) : doc.status === "archived" ? (
-        <Paper sx={{ p: 5, display: "grid", gap: 3 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+        <div className="ui-stack">
+          <div className="ui-row-title">
             <StatusBadge status="review" label="Arquivado" />
             <p className="body-2">O arquivo original expirou e foi arquivado. Envie novamente para reprocessar.</p>
           </div>
@@ -368,7 +366,7 @@ export function EditorPage() {
             busy={uploadMutation.isPending}
             onSelectFile={(file) => void handleUpload(file)}
           />
-        </Paper>
+        </div>
       ) : step === "processing" && job ? (
         <ProcessingPanel
           job={job}
@@ -385,6 +383,7 @@ export function EditorPage() {
       ) : step === "results" && job ? (
         <ResultsPanel
           job={job}
+          pages={doc.pages}
           selection={selectionQuery.data ?? doc.selection}
           isAdvanced={isAdvanced}
           surface={ui.surface}
@@ -403,7 +402,7 @@ export function EditorPage() {
           <div className="document-bar">
             <div className="document-meta">
               <p className="caption-2">
-                {doc.candidate_count} candidatas detectadas · {draft.enabledCount} selecionadas
+                {draft.enabledCount} de {doc.candidate_count} regiões selecionadas
                 {draft.pendingChanges ? " · Ajustes por salvar" : ""}
               </p>
               {draft.tooManyRegions ? (
@@ -413,13 +412,13 @@ export function EditorPage() {
               ) : null}
             </div>
 
-            <div className="button-group">
+            <div className="ui-actions">
               <Button type="button" size="small" variant="text" disabled={!draft.canUndo} onClick={draft.undo}>
-                <ArrowCounterClockwiseIcon size={15} aria-hidden="true" />
+                <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />
                 Desfazer
               </Button>
               <Button type="button" size="small" variant="text" disabled={!draft.canRedo} onClick={draft.redo}>
-                <ArrowClockwiseIcon size={15} aria-hidden="true" />
+                <ArrowClockwiseIcon size={16} aria-hidden="true" />
                 Refazer
               </Button>
               {isAdvanced ? (
@@ -429,7 +428,7 @@ export function EditorPage() {
                   variant="text"
                   onClick={() => dispatch({ type: "SET_HISTORY", open: true })}
                 >
-                  <ClockCounterClockwiseIcon size={15} aria-hidden="true" />
+                  <ClockCounterClockwiseIcon size={16} aria-hidden="true" />
                   Histórico
                 </Button>
               ) : null}
@@ -450,7 +449,7 @@ export function EditorPage() {
                 disabled={deleteDocumentMutation.isPending}
                 onClick={() => void handleDiscardDocument()}
               >
-                <FileXIcon size={15} aria-hidden="true" />
+                <FileXIcon size={16} aria-hidden="true" />
                 Descartar arquivo
               </Button>
               <Button

@@ -38,11 +38,11 @@ export function ProjectCard({
 
   return (
     <article className="ui-project-card">
-      <Link href={href} className="ui-project-thumb" aria-label={`${uiCopy.projectCard.open}: ${name}`}>
+      <Link href={href} className="ui-project-thumb" data-empty={!thumbnailUrl} aria-label={`${uiCopy.projectCard.open}: ${name}`}>
         {thumbnailUrl ? (
           <img src={thumbnailUrl} alt={name} />
         ) : (
-          <FolderOpenIcon size={36} weight="duotone" aria-hidden="true" />
+          <FolderOpenIcon size={18} aria-hidden="true" />
         )}
       </Link>
       <div className="ui-project-body">

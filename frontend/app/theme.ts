@@ -1,5 +1,9 @@
 import { createTheme } from "@mui/material/styles";
 
+/** Ink does the work, violet (primary) only marks selection, crop marks and focus. */
+const ink = "#23211f";
+const sheet = "#fffdf8";
+
 export const theme = createTheme({
   cssVariables: true,
   spacing: 4,
@@ -41,27 +45,27 @@ export const theme = createTheme({
       contrastText: "#ffffff",
     },
     background: {
-      default: "#f5f4f1",
-      paper: "#ffffff",
+      default: "#f8f6f0",
+      paper: sheet,
     },
     text: {
-      primary: "#202127",
-      secondary: "#595960",
+      primary: ink,
+      secondary: "#514d46",
     },
-    divider: "#e4e1da",
+    divider: "rgba(35, 33, 31, 0.1)",
   },
   typography: {
     fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
-    h1: { fontSize: "2.25rem", lineHeight: "2.625rem", fontWeight: 600, letterSpacing: "-0.03em" },
-    h2: { fontSize: "1.75rem", lineHeight: "2.125rem", fontWeight: 600, letterSpacing: "-0.02em" },
-    h3: { fontSize: "1.5rem", lineHeight: "2rem", fontWeight: 600, letterSpacing: "-0.015em" },
-    h4: { fontSize: "1.25rem", lineHeight: "1.75rem", fontWeight: 600 },
-    h5: { fontSize: "1.125rem", lineHeight: "1.5rem", fontWeight: 600 },
-    h6: { fontSize: "1rem", lineHeight: "1.5rem", fontWeight: 600 },
+    h1: { fontSize: "2.25rem", lineHeight: "2.625rem", fontWeight: 500, letterSpacing: "-0.03em" },
+    h2: { fontSize: "1.75rem", lineHeight: "2.125rem", fontWeight: 500, letterSpacing: "-0.02em" },
+    h3: { fontSize: "1.5rem", lineHeight: "2rem", fontWeight: 500, letterSpacing: "-0.015em" },
+    h4: { fontSize: "1.25rem", lineHeight: "1.75rem", fontWeight: 500 },
+    h5: { fontSize: "1.125rem", lineHeight: "1.5rem", fontWeight: 500 },
+    h6: { fontSize: "1rem", lineHeight: "1.5rem", fontWeight: 500 },
     body1: { fontSize: "1rem", lineHeight: "1.5rem" },
     body2: { fontSize: "0.875rem", lineHeight: "1.25rem" },
     caption: { fontSize: "0.75rem", lineHeight: "1rem" },
-    button: { fontWeight: 600, textTransform: "none" },
+    button: { fontWeight: 500, textTransform: "none" },
   },
   shape: { borderRadius: 8 },
   zIndex: {
@@ -89,8 +93,9 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           minWidth: 0,
+          minHeight: "2.25rem",
           gap: "0.5rem",
-          padding: "0.5rem 0.75rem",
+          padding: "0.375rem 0.75rem",
           fontSize: "0.875rem",
           lineHeight: "1.25rem",
           letterSpacing: "normal",
@@ -98,12 +103,28 @@ export const theme = createTheme({
             outline: "2px solid var(--mui-palette-primary-main)",
             outlineOffset: 2,
           },
+          variants: [
+            {
+              props: { variant: "contained", color: "primary" },
+              style: {
+                color: sheet,
+                backgroundColor: ink,
+                "&:hover": { backgroundColor: "var(--mui-palette-text-secondary)" },
+              },
+            },
+          ],
         },
-        sizeLarge: { fontSize: "1rem", lineHeight: "1.5rem" },
-        text: { color: "inherit" },
+        sizeLarge: { minHeight: "2.75rem", padding: "0.5rem 1rem", fontSize: "1rem", lineHeight: "1.5rem" },
+        text: { color: "inherit", "&:hover": { backgroundColor: "var(--surface-raised)" } },
         outlined: {
           color: "inherit",
-          borderColor: "#d5d1cb",
+          borderColor: "var(--line-strong)",
+          variants: [
+            {
+              props: { color: "error" },
+              style: { color: "var(--mui-palette-error-main)" },
+            },
+          ],
           '&[aria-pressed="true"]': {
             color: "var(--mui-palette-primary-dark)",
             backgroundColor: "var(--mui-palette-primary-light)",
@@ -122,20 +143,61 @@ export const theme = createTheme({
           lineHeight: "1.25rem",
           backgroundColor: "var(--mui-palette-background-paper)",
         },
-        input: { padding: "0.5rem" },
-        notchedOutline: { borderColor: "#d5d1cb" },
+        // Keep in step with the MuiInputLabel offsets below, or labels drift onto the border.
+        input: {
+          padding: "0.5rem 0.875rem",
+          ".MuiInputAdornment-positionStart + &": { paddingLeft: 0 },
+        },
+        notchedOutline: {
+          borderColor: "var(--line-strong)",
+          "& legend": { fontSize: "0.857em" },
+        },
       },
+    },
+    MuiFormControl: { defaultProps: { size: "small" } },
+    MuiTextField: { defaultProps: { size: "small" } },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: {
+          fontSize: "0.875rem",
+          lineHeight: "1.25rem",
+          variants: [
+            {
+              props: { variant: "outlined", size: "small" },
+              style: { transform: "translate(14px, 8px) scale(1)" },
+            },
+            {
+              props: { variant: "outlined", shrink: true },
+              style: { transform: "translate(14px, -9px) scale(0.857)" },
+            },
+          ],
+        },
+      },
+    },
+    MuiFormControlLabel: {
+      styleOverrides: { label: { fontSize: "0.875rem", lineHeight: "1.25rem" } },
     },
     MuiSelect: {
       defaultProps: { size: "small", variant: "outlined" },
     },
     MuiLinearProgress: {
       styleOverrides: {
-        root: { height: "0.5rem", borderRadius: 4 },
+        root: {
+          height: "0.25rem",
+          borderRadius: 2,
+          backgroundColor: "var(--surface-raised)",
+          variants: [
+            {
+              props: { color: "primary" },
+              style: { "& .MuiLinearProgress-bar": { backgroundColor: ink } },
+            },
+          ],
+        },
         bar: { "@media (prefers-reduced-motion: reduce)": { transition: "none" } },
       },
     },
     MuiCircularProgress: {
+      defaultProps: { color: "inherit" },
       styleOverrides: {
         root: {
           "@media (prefers-reduced-motion: reduce)": {

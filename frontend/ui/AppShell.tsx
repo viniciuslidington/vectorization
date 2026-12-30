@@ -15,7 +15,7 @@ import {
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
   SignOutIcon,
-  SparkleIcon,
+  ShapesIcon,
   StackIcon,
   UserCircleIcon,
   XIcon,
@@ -31,7 +31,7 @@ import "./ui.css";
 const NAV_ITEMS = [
   { href: "/app", label: commonCopy.nav.home, Icon: HouseIcon, exact: true },
   { href: "/app/projetos", label: commonCopy.nav.projects, Icon: FolderOpenIcon, exact: false },
-  { href: "/app/logos", label: commonCopy.nav.logos, Icon: SparkleIcon, exact: false },
+  { href: "/app/logos", label: commonCopy.nav.logos, Icon: ShapesIcon, exact: false },
 ] as const;
 
 export type AppShellUser = {
@@ -106,9 +106,7 @@ export function AppShell({
             if (isMobileDrawer) setMobileOpen(false);
           }}
         >
-          <span className="ui-brand-mark" aria-hidden="true">
-            <StackIcon size={18} weight="duotone" />
-          </span>
+          <StackIcon size={18} aria-hidden="true" />
           {(!collapsed || isMobileDrawer) ? (
             <span className="ui-brand-text">{commonCopy.brandName}</span>
           ) : null}
@@ -148,7 +146,7 @@ export function AppShell({
                     if (isMobileDrawer) setMobileOpen(false);
                   }}
                 >
-                  <Icon size={20} weight={active ? "fill" : "regular"} aria-hidden="true" />
+                  <Icon size={18} aria-hidden="true" />
                   {(!collapsed || isMobileDrawer) ? <span>{label}</span> : null}
                 </Link>
               </li>
@@ -239,7 +237,7 @@ export function AppShell({
                 {user?.displayName || user?.email || commonCopy.nav.account}
               </span>
               <span className="ui-sr-only"> — {commonCopy.nav.userMenuLabel}</span>
-              <CaretDownIcon size={14} aria-hidden="true" />
+              <CaretDownIcon size={16} aria-hidden="true" />
             </button>
 
             <Menu
@@ -281,7 +279,7 @@ export function AppShell({
           </div>
         </header>
 
-        {banner ? <div style={{ padding: "0.75rem 1.5rem 0" }}>{banner}</div> : null}
+        {banner ? <div className="ui-banner">{banner}</div> : null}
 
         <main id="app-main" className="ui-content" tabIndex={-1}>
           {children}

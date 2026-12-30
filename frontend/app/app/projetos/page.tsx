@@ -144,7 +144,7 @@ function ProjetosContent() {
   const visibleItems = (projects.data?.items ?? []).filter((item) => !pendingDeletes[item.id]);
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="ui-stack">
       <PageHeader
         title={appCopy.projects.title}
         description={appCopy.projects.subtitle}
@@ -156,10 +156,7 @@ function ProjetosContent() {
         }
       />
 
-      <form
-        onSubmit={handleSearchSubmit}
-        style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}
-      >
+      <form onSubmit={handleSearchSubmit} className="ui-actions">
         <TextField
           size="small"
           label="Buscar projetos"
@@ -179,18 +176,12 @@ function ProjetosContent() {
       </form>
 
       {projects.isPending ? (
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }} role="status">
-          <CircularProgress size={20} />
-          <span className="body-3">Carregando projetos…</span>
+        <div className="ui-loading" role="status">
+          <CircularProgress size={18} />
+          <span className="caption-2">Carregando projetos…</span>
         </div>
       ) : visibleItems.length > 0 ? (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 17rem), 1fr))",
-            gap: "1rem",
-          }}
-        >
+        <div className="ui-card-grid">
           {visibleItems.map((project) => (
             <ProjectCard
               key={project.id}
@@ -210,7 +201,7 @@ function ProjetosContent() {
         </div>
       ) : (
         <EmptyState
-          icon={<FolderOpenIcon size={26} weight="duotone" />}
+          icon={<FolderOpenIcon size={18} />}
           title={appCopy.projects.emptyTitle}
           description={query ? `${appCopy.projects.emptyFiltered} ("${query}")` : appCopy.projects.emptyDescription}
           primaryAction={

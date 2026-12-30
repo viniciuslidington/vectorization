@@ -8,5 +8,6 @@ export * from "./LogoTile";
 export * from "./PageHeader";
 export * from "./ProjectCard";
 export * from "./StatusBadge";
+export * from "./SurfaceSwitch";
 export * from "./Toast";
 export * from "./UsageMeter";

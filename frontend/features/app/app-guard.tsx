@@ -16,6 +16,9 @@ import { useLogout, useResendVerification, useSession } from "../../lib/api/sess
 import { AppShell } from "../../ui/AppShell";
 import { useToast } from "../../ui/Toast";
 
+/** These pages list the whole plan usage, so the sidebar does not repeat it. */
+const PAGES_WITH_FULL_USAGE = new Set(["/app", "/app/conta"]);
+
 export function AppGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/app";
   const router = useRouter();
@@ -58,8 +61,8 @@ export function AppGuard({ children }: { children: ReactNode }) {
           padding: "1.5rem",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }} role="status">
-          <CircularProgress size={22} />
+        <div className="ui-loading" role="status">
+          <CircularProgress size={18} />
           <span className="body-3">{appCopy.sessionLoading}</span>
         </div>
       </main>
@@ -143,11 +146,15 @@ export function AppGuard({ children }: { children: ReactNode }) {
   return (
     <AppShell
       user={{ email: user.email, displayName: user.display_name }}
-      usage={{
-        label: appCopy.home.usageRegionsLabel,
-        used: usage.data?.regions_used ?? 0,
-        limit: usage.data?.regions_limit ?? 50,
-      }}
+      usage={
+        PAGES_WITH_FULL_USAGE.has(pathname)
+          ? undefined
+          : {
+              label: appCopy.home.usageRegionsLabel,
+              used: usage.data?.regions_used ?? 0,
+              limit: usage.data?.regions_limit ?? 50,
+            }
+      }
       banner={unverifiedBanner}
       signingOut={logout.isPending}
       onSignOut={async () => {

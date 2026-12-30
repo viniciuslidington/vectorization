@@ -2,6 +2,7 @@
 
 import LinearProgress from "@mui/material/LinearProgress";
 import { authCopy } from "../../content/auth.pt-BR";
+import "./password-strength.css";
 
 export type PasswordStrengthLevel = "empty" | "tooShort" | "fair" | "good" | "strong";
 
@@ -44,10 +45,7 @@ export function PasswordStrength({ password }: { password: string }) {
 
   return (
     <div className="auth-strength">
-      <div className="auth-strength-row">
-        <span className="caption-4">{authCopy.passwordStrength.label}</span>
-        <span className="caption-4">{authCopy.passwordStrength.minRule}</span>
-      </div>
+      <span className="caption-5" aria-hidden="true">{authCopy.passwordStrength.label}</span>
       <LinearProgress
         variant="determinate"
         value={score}

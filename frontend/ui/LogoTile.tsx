@@ -6,8 +6,8 @@ import { useState } from "react";
 import { uiCopy } from "../content/ui.pt-BR";
 import { StatusBadge } from "./StatusBadge";
 import type { ProductStatus } from "./StatusBadge";
-
-export type LogoSurface = "checker" | "light" | "dark";
+import { SurfaceSwitch } from "./SurfaceSwitch";
+import type { LogoSurface } from "./SurfaceSwitch";
 
 export function LogoTile({
   name,
@@ -32,35 +32,21 @@ export function LogoTile({
         <img src={previewUrl} alt={name} />
       </div>
       <div className="ui-logo-body">
-        <div className="ui-logo-title-row">
-          <div style={{ minWidth: 0 }}>
-            <h3 className="title-4" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {name}
-            </h3>
-            {subtitle ? <p className="caption-5">{subtitle}</p> : null}
-          </div>
-          <StatusBadge status={status} />
+        <div className="ui-logo-copy">
+          <h3 className="title-4">{name}</h3>
+          {subtitle ? <p className="caption-5">{subtitle}</p> : null}
         </div>
-        <div className="ui-logo-controls">
-          <div className="ui-surface-switch" role="group" aria-label={uiCopy.logoTile.surfaceGroupLabel}>
-            {(["checker", "light", "dark"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={surface === option}
-                onClick={() => setSurface(option)}
-              >
-                {uiCopy.logoTile.surfaces[option]}
-              </button>
-            ))}
-          </div>
-          {onExport ? (
-            <Button type="button" size="small" variant="outlined" onClick={onExport}>
-              <DownloadSimpleIcon size={15} aria-hidden="true" />
-              {uiCopy.logoTile.exportAction}
-            </Button>
-          ) : null}
-        </div>
+        {/* Approved is the normal state of a saved logo, so only exceptions are called out. */}
+        {status !== "approved" ? <StatusBadge status={status} /> : null}
+      </div>
+      <div className="ui-logo-controls">
+        <SurfaceSwitch value={surface} onChange={setSurface} />
+        {onExport ? (
+          <Button type="button" variant="outlined" onClick={onExport}>
+            <DownloadSimpleIcon size={16} aria-hidden="true" />
+            {uiCopy.logoTile.exportAction}
+          </Button>
+        ) : null}
       </div>
     </article>
   );

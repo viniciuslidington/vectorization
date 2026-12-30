@@ -1,15 +1,14 @@
 "use client";
 
-import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Paper from "@mui/material/Paper";
 import { ArrowLeftIcon, DownloadSimpleIcon, EyeIcon, PrinterIcon } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import { apiBaseUrl } from "../../../lib/api/client";
-import type { Background, JobDetailView, JobRegionView, SelectionV2 } from "../../../lib/api/types";
-import { StatusBadge } from "../../../ui";
+import type { Background, JobDetailView, JobRegionView, PageViewV2, SelectionV2 } from "../../../lib/api/types";
+import { StatusBadge, SurfaceSwitch } from "../../../ui";
 import { downloadFromUrl } from "../export/download-url";
 import { routeText } from "../panels/labels";
+import { RegionCrop } from "../panels/region-crop";
 import type { ExportTarget } from "./export-drawer";
 
 type ParsedOutcome = {
@@ -75,6 +74,7 @@ function simpleExplanation(region: JobRegionView, parsed: ParsedOutcome): string
 
 export function ResultsPanel({
   job,
+  pages,
   selection,
   isAdvanced,
   surface,
@@ -84,6 +84,7 @@ export function ResultsPanel({
   onExport,
 }: {
   job: JobDetailView;
+  pages: PageViewV2[];
   selection?: SelectionV2;
   isAdvanced: boolean;
   surface: "checker" | "light" | "dark";
@@ -96,59 +97,65 @@ export function ResultsPanel({
   const approvedCount = job.regions.filter((r) => r.status === "approved").length;
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
-      <Paper component="section" className="panel" aria-label="Resultados" sx={{ p: 5, display: "grid", gap: 3 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
-          <div>
-            <h2 className="title-3">Resultados do processamento</h2>
-            <p className="body-3" role="status">
-              {approvedCount} de {job.total} regiões aprovadas
-            </p>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-            <Button type="button" variant="outlined" onClick={() => onBackToEdit()}>
-              <ArrowLeftIcon size={16} aria-hidden="true" />
-              Voltar aos ajustes
-            </Button>
-            {approvedCount > 1 ? (
-              <Button
-                type="button"
-                variant="contained"
-                onClick={() =>
-                  onExport({
-                    kind: "job",
-                    id: job.id,
-                    name: "lote-logos",
-                  })
-                }
-              >
-                <PrinterIcon size={16} aria-hidden="true" />
-                Exportar lote (PDF)
-              </Button>
-            ) : null}
-          </div>
+    <section className="ui-section" aria-label="Resultados">
+      <div className="ui-section-head">
+        <div>
+          <h2 className="title-3">Resultados do processamento</h2>
+          <p className="caption-2 tabular-nums" role="status">
+            {approvedCount} de {job.total} regiões aprovadas
+          </p>
         </div>
+        <div className="ui-actions">
+          <Button type="button" variant="outlined" onClick={() => onBackToEdit()}>
+            <ArrowLeftIcon size={16} aria-hidden="true" />
+            Voltar aos ajustes
+          </Button>
+          {approvedCount > 1 ? (
+            <Button
+              type="button"
+              variant="contained"
+              onClick={() => onExport({ kind: "job", id: job.id, name: "lote-logos" })}
+            >
+              <PrinterIcon size={16} aria-hidden="true" />
+              Exportar lote (PDF)
+            </Button>
+          ) : null}
+        </div>
+      </div>
 
-        <div style={{ display: "grid", gap: "1rem" }}>
-          {job.regions.map((region, index) => {
-            const parsed = parseOutcome(region.outcome);
-            const assetId = region.asset_id;
-            const previewUrl = assetId ? `${apiBaseUrl()}/v2/assets/${assetId}/preview` : undefined;
-            const svgUrl = assetId ? `${apiBaseUrl()}/v2/assets/${assetId}/svg` : undefined;
-            const isApproved = region.status === "approved" && Boolean(assetId);
-            const isComparing = compareId === region.region_id;
-            const regionLabel = `Logo ${index + 1}`;
-            const selRegion = selection?.regions.find((r) => r.id === region.region_id);
+      <div>
+        {job.regions.map((region, index) => {
+          const parsed = parseOutcome(region.outcome);
+          const assetId = region.asset_id;
+          const previewUrl = assetId ? `${apiBaseUrl()}/v2/assets/${assetId}/preview` : undefined;
+          const svgUrl = assetId ? `${apiBaseUrl()}/v2/assets/${assetId}/svg` : undefined;
+          const isApproved = region.status === "approved" && Boolean(assetId);
+          const isComparing = compareId === region.region_id;
+          const regionLabel = `Logo ${index + 1}`;
+          const selRegion = selection?.regions.find((r) => r.id === region.region_id);
+          const regionPage = selRegion ? pages.find((p) => p.index === selRegion.page_index) : undefined;
+          const openExport = () => {
+            if (!assetId) return;
+            onExport({ kind: "asset", id: assetId, name: `logo-${index + 1}`, svgUrl, previewUrl });
+          };
 
-            return (
-              <Paper
-                key={region.region_id}
-                variant="outlined"
-                sx={{ p: 4, display: "grid", gap: 2.5 }}
-              >
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-                    <h3 className="title-4">{regionLabel}</h3>
+          return (
+            <article key={region.region_id} className="result-row">
+              <div className="result-figure">
+                {isApproved && previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={previewUrl} alt={`Vetor de ${regionLabel}`} />
+                ) : selRegion && regionPage ? (
+                  <RegionCrop page={regionPage} region={selRegion} alt={`Recorte original de ${regionLabel}`} />
+                ) : (
+                  <span className="caption-5">Sem prévia</span>
+                )}
+              </div>
+
+              <div className="result-body">
+                <div className="result-copy">
+                  <div className="result-title">
+                    <h3 className="title-3">{regionLabel}</h3>
                     <StatusBadge
                       status={
                         region.status === "approved"
@@ -158,83 +165,47 @@ export function ResultsPanel({
                             : "failed"
                       }
                     />
-                    {selRegion ? (
-                      <span className="caption-5">Página {selRegion.page_index + 1}</span>
-                    ) : null}
+                    {selRegion ? <span className="caption-5">Página {selRegion.page_index + 1}</span> : null}
                   </div>
-
-                  {isApproved && assetId && svgUrl && previewUrl ? (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-                      <Button
-                        type="button"
-                        size="small"
-                        variant="contained"
-                        onClick={() => void downloadFromUrl(svgUrl, `logo-${index + 1}.svg`)}
-                      >
-                        <DownloadSimpleIcon size={15} aria-hidden="true" />
-                        Baixar SVG
-                      </Button>
-                      <Button
-                        type="button"
-                        size="small"
-                        variant="outlined"
-                        onClick={() =>
-                          onExport({
-                            kind: "asset",
-                            id: assetId,
-                            name: `logo-${index + 1}`,
-                            svgUrl,
-                            previewUrl,
-                          })
-                        }
-                      >
-                        Baixar PNG
-                      </Button>
-                      <Button
-                        type="button"
-                        size="small"
-                        variant="outlined"
-                        onClick={() =>
-                          onExport({
-                            kind: "asset",
-                            id: assetId,
-                            name: `logo-${index + 1}`,
-                            svgUrl,
-                            previewUrl,
-                          })
-                        }
-                      >
-                        <PrinterIcon size={15} aria-hidden="true" />
-                        Para impressão…
-                      </Button>
-                      <Button
-                        type="button"
-                        size="small"
-                        variant="text"
-                        onClick={() => setCompareId(isComparing ? null : region.region_id)}
-                      >
-                        <EyeIcon size={15} aria-hidden="true" />
-                        {isComparing ? "Ocultar prévia" : "Comparar"}
-                      </Button>
-                    </div>
-                  ) : null}
+                  <p className="caption-2">{simpleExplanation(region, parsed)}</p>
                 </div>
 
-                <p className="body-3">{simpleExplanation(region, parsed)}</p>
-
-                {!isApproved ? (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                {isApproved && svgUrl ? (
+                  <div className="ui-actions">
                     <Button
                       type="button"
-                      size="small"
-                      variant="outlined"
-                      onClick={() => onBackToEdit(region.region_id)}
+                      variant={approvedCount > 1 ? "outlined" : "contained"}
+                      onClick={() => void downloadFromUrl(svgUrl, `logo-${index + 1}.svg`)}
                     >
+                      <DownloadSimpleIcon size={16} aria-hidden="true" />
+                      Baixar SVG
+                    </Button>
+                    <Button type="button" variant="outlined" onClick={openExport}>
+                      Baixar PNG
+                    </Button>
+                    <Button type="button" variant="outlined" onClick={openExport}>
+                      <PrinterIcon size={16} aria-hidden="true" />
+                      Para impressão…
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="text"
+                      aria-expanded={isComparing}
+                      onClick={() => setCompareId(isComparing ? null : region.region_id)}
+                    >
+                      <EyeIcon size={16} aria-hidden="true" />
+                      {isComparing ? "Ocultar prévia" : "Comparar"}
+                    </Button>
+                  </div>
+                ) : null}
+
+                {!isApproved ? (
+                  <div className="ui-actions">
+                    <Button type="button" variant="outlined" onClick={() => onBackToEdit(region.region_id)}>
                       Voltar aos ajustes
                     </Button>
                     <Button
                       type="button"
-                      size="small"
                       variant="outlined"
                       onClick={() => onRecoverBackground(region.region_id, "transparent")}
                     >
@@ -242,7 +213,6 @@ export function ResultsPanel({
                     </Button>
                     <Button
                       type="button"
-                      size="small"
                       variant="outlined"
                       onClick={() => onRecoverBackground(region.region_id, "preserve")}
                     >
@@ -251,56 +221,44 @@ export function ResultsPanel({
                   </div>
                 ) : null}
 
-                {isComparing && previewUrl ? (
-                  <div style={{ display: "grid", gap: "0.75rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                      <span className="caption-2">Fundo da prévia:</span>
-                      {(["checker", "light", "dark"] as const).map((option) => (
-                        <Button
-                          key={option}
-                          type="button"
-                          size="small"
-                          variant={surface === option ? "contained" : "outlined"}
-                          onClick={() => onSetSurface(option)}
-                        >
-                          {option === "checker" ? "Xadrez" : option === "light" ? "Claro" : "Escuro"}
-                        </Button>
-                      ))}
-                    </div>
-                    <div className="ui-logo-preview" data-surface={surface} style={{ maxHeight: 220 }}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={previewUrl} alt={`Prévia de ${regionLabel}`} />
-                    </div>
+                {isAdvanced ? (
+                  <div className="result-metrics caption-5 tabular-nums">
+                    <span>Estratégia: {routeText(parsed.route)}</span>
+                    {typeof parsed.ssim === "number" ? <span>SSIM: {(parsed.ssim * 100).toFixed(1)}%</span> : null}
+                    {typeof parsed.iou === "number" ? <span>IoU: {(parsed.iou * 100).toFixed(1)}%</span> : null}
+                    {typeof parsed.deltaE === "number" ? <span>Delta E: {parsed.deltaE.toFixed(2)}</span> : null}
+                    {typeof parsed.topologyOk === "boolean" ? (
+                      <span>Topologia: {parsed.topologyOk ? "OK" : "Divergente"}</span>
+                    ) : null}
+                    {parsed.provenance.length > 0 ? (
+                      <span>
+                        Proveniência:{" "}
+                        {parsed.provenance
+                          .slice(0, 4)
+                          .map((p) => `${p.key}=${String(p.value)}`)
+                          .join(", ")}
+                      </span>
+                    ) : null}
                   </div>
                 ) : null}
+              </div>
 
-                {isAdvanced ? (
-                  <Alert severity="info" icon={false}>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem" }} className="caption-5 tabular-nums">
-                      <span>Estratégia: {routeText(parsed.route)}</span>
-                      {typeof parsed.ssim === "number" ? <span>SSIM: {(parsed.ssim * 100).toFixed(1)}%</span> : null}
-                      {typeof parsed.iou === "number" ? <span>IoU: {(parsed.iou * 100).toFixed(1)}%</span> : null}
-                      {typeof parsed.deltaE === "number" ? <span>Delta E: {parsed.deltaE.toFixed(2)}</span> : null}
-                      {typeof parsed.topologyOk === "boolean" ? (
-                        <span>Topologia: {parsed.topologyOk ? "OK" : "Divergente"}</span>
-                      ) : null}
-                      {parsed.provenance.length > 0 ? (
-                        <span>
-                          Proveniência:{" "}
-                          {parsed.provenance
-                            .slice(0, 4)
-                            .map((p) => `${p.key}=${String(p.value)}`)
-                            .join(", ")}
-                        </span>
-                      ) : null}
-                    </div>
-                  </Alert>
-                ) : null}
-              </Paper>
-            );
-          })}
-        </div>
-      </Paper>
-    </div>
+              {isComparing && previewUrl ? (
+                <div className="result-compare">
+                  <div className="ui-section-head">
+                    <span className="caption-2">Fundo da prévia</span>
+                    <SurfaceSwitch value={surface} onChange={onSetSurface} />
+                  </div>
+                  <div className="ui-logo-preview" data-surface={surface}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={previewUrl} alt={`Prévia de ${regionLabel}`} />
+                  </div>
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }

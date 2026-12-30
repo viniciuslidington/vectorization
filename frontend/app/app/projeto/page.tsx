@@ -3,8 +3,7 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Paper from "@mui/material/Paper";
-import { FolderOpenIcon, PlayIcon } from "@phosphor-icons/react/ssr";
+import { FolderOpenIcon } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
@@ -45,7 +44,7 @@ function ProjetoContent() {
 
   if (!projectId) {
     return (
-      <div style={{ display: "grid", gap: "1.5rem" }}>
+      <div className="ui-stack">
         <PageHeader
           title={appCopy.projectDetail.missingIdTitle}
           breadcrumbs={[
@@ -54,7 +53,7 @@ function ProjetoContent() {
           ]}
         />
         <EmptyState
-          icon={<FolderOpenIcon size={26} weight="duotone" />}
+          icon={<FolderOpenIcon size={18} />}
           title={appCopy.projectDetail.missingIdTitle}
           description={appCopy.projectDetail.missingIdDescription}
           primaryAction={
@@ -81,16 +80,16 @@ function ProjetoContent() {
 
   if (project.isPending) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }} role="status">
-        <CircularProgress size={20} />
-        <span className="body-3">Carregando projeto…</span>
+      <div className="ui-loading" role="status">
+        <CircularProgress size={18} />
+        <span className="caption-2">Carregando projeto…</span>
       </div>
     );
   }
 
   if (project.isError || !project.data) {
     return (
-      <div style={{ display: "grid", gap: "1rem" }}>
+      <div className="ui-stack ui-stack-tight">
         <Alert severity="error">
           {project.error instanceof V2ApiError ? project.error.message : "Projeto não encontrado."}
         </Alert>
@@ -106,7 +105,7 @@ function ProjetoContent() {
   const data = project.data;
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="ui-stack">
       <PageHeader
         title={data.name}
         description={appCopy.projectDetail.subtitle}
@@ -139,28 +138,19 @@ function ProjetoContent() {
         }
       />
 
-      <Paper sx={{ p: 5, display: "grid", gap: 3 }}>
+      <section className="ui-section">
         <h2 className="title-3">{appCopy.projectDetail.documentsHeading}</h2>
         {data.documents.length === 0 ? (
           <p className="caption-2">{appCopy.projectDetail.documentsEmpty}</p>
         ) : (
-          <div style={{ display: "grid", gap: "0.75rem" }}>
+          <div className="ui-rows">
             {data.documents.map((doc) => (
               <div
                 key={doc.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.75rem",
-                  padding: "0.75rem 1rem",
-                  border: "1px solid var(--mui-palette-divider)",
-                  borderRadius: "var(--radius-2, 8px)",
-                }}
+                className="ui-row"
               >
-                <div style={{ display: "grid", gap: "0.25rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                <div className="ui-row-copy">
+                  <div className="ui-row-title">
                     <span className="title-4">{doc.filename_display}</span>
                     <StatusBadge
                       status={mapDocStatus(doc.status)}
@@ -174,10 +164,10 @@ function ProjetoContent() {
                     />
                   </div>
                   <span className="caption-5">
-                    {doc.source_format.toUpperCase()} · {doc.page_count} página(s)
+                    {doc.source_format.toUpperCase()} · {doc.page_count === 1 ? "1 página" : `${doc.page_count} páginas`}
                   </span>
                 </div>
-                <div style={{ display: "flex", gap: "0.5rem" }}>
+                <div className="ui-actions">
                   {doc.status === "archived" ? (
                     <Button
                       type="button"
@@ -192,9 +182,8 @@ function ProjetoContent() {
                       component={Link}
                       href={`/app/editor?doc=${encodeURIComponent(doc.id)}`}
                       size="small"
-                      variant="contained"
+                      variant="outlined"
                     >
-                      <PlayIcon size={14} aria-hidden="true" />
                       Abrir no editor
                     </Button>
                   )}
@@ -203,20 +192,14 @@ function ProjetoContent() {
             ))}
           </div>
         )}
-      </Paper>
+      </section>
 
-      <Paper sx={{ p: 5, display: "grid", gap: 3 }}>
+      <section className="ui-section">
         <h2 className="title-3">{appCopy.projectDetail.logosHeading}</h2>
         {data.assets.length === 0 ? (
           <p className="caption-2">{appCopy.projectDetail.logosEmpty}</p>
         ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 16rem), 1fr))",
-              gap: "1rem",
-            }}
-          >
+          <div className="ui-card-grid">
             {data.assets.map((asset) => (
               <LogoTile
                 key={asset.id}
@@ -236,34 +219,25 @@ function ProjetoContent() {
             ))}
           </div>
         )}
-      </Paper>
+      </section>
 
-      <Paper sx={{ p: 5, display: "grid", gap: 3 }}>
+      <section className="ui-section">
         <h2 className="title-3">{appCopy.projectDetail.jobsHeading}</h2>
         {data.jobs.length === 0 ? (
           <p className="caption-2">{appCopy.projectDetail.jobsEmpty}</p>
         ) : (
-          <div style={{ display: "grid", gap: "0.75rem" }}>
+          <div className="ui-rows">
             {data.jobs.map((job) => (
               <div
                 key={job.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.75rem",
-                  padding: "0.75rem 1rem",
-                  border: "1px solid var(--mui-palette-divider)",
-                  borderRadius: "var(--radius-2, 8px)",
-                }}
+                className="ui-row"
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <div className="ui-row-title">
                   <StatusBadge status={mapJobStatus(job.status)} />
-                  <span className="body-3 tabular-nums">
+                  <span className="caption-2 tabular-nums">
                     {job.finished} de {job.total} regiões
                   </span>
-                  <span className="caption-5">
+                  <span className="caption-5 tabular-nums">
                     {new Intl.DateTimeFormat("pt-BR", {
                       dateStyle: "short",
                       timeStyle: "short",
@@ -284,7 +258,7 @@ function ProjetoContent() {
             ))}
           </div>
         )}
-      </Paper>
+      </section>
 
       <ExportDrawer
         open={Boolean(exportTarget)}

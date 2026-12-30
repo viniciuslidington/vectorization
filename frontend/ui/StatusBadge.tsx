@@ -35,11 +35,11 @@ const TONE_MAP: Record<ProductStatus, Tone> = {
 };
 
 function StatusIcon({ tone }: { tone: Tone }) {
-  if (tone === "success") return <CheckCircleIcon size={14} weight="bold" aria-hidden="true" />;
-  if (tone === "warning") return <WarningCircleIcon size={14} weight="bold" aria-hidden="true" />;
-  if (tone === "error") return <XCircleIcon size={14} weight="bold" aria-hidden="true" />;
-  if (tone === "info") return <ClockIcon size={14} weight="bold" aria-hidden="true" />;
-  return <ArchiveIcon size={14} weight="bold" aria-hidden="true" />;
+  if (tone === "success") return <CheckCircleIcon size={16} aria-hidden="true" />;
+  if (tone === "warning") return <WarningCircleIcon size={16} aria-hidden="true" />;
+  if (tone === "error") return <XCircleIcon size={16} aria-hidden="true" />;
+  if (tone === "info") return <ClockIcon size={16} aria-hidden="true" />;
+  return <ArchiveIcon size={16} aria-hidden="true" />;
 }
 
 export function StatusBadge({

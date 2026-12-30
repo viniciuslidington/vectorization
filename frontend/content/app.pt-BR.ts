@@ -5,7 +5,7 @@ export const appCopy = {
   home: {
     metaTitle: "Início | Logo Vectorization",
     title: "Início",
-    subtitle: "Envie um PDF ou imagem para detectar e separar logos em vetor.",
+    subtitle: "Envie um PDF ou imagem para detectar e separar logos em vetor",
     dropzoneTitle: "Arraste um PDF ou imagem",
     dropzoneSubtitle: "ou escolha um arquivo do seu computador (PDF, PNG, JPEG ou WebP até 25 MiB)",
     dropzoneButton: "Escolher arquivo",
@@ -20,9 +20,9 @@ export const appCopy = {
       description:
         "Envie um PDF com várias marcas ou uma imagem isolada para gerar SVGs limpos e prontos para impressão.",
       steps: [
-        "1. Envie um PDF ou imagem (até 25 MiB).",
-        "2. Ajuste recortes e escolha transparência por região.",
-        "3. Baixe em SVG, PNG ou PDF vetorial em milímetros.",
+        "Envie um PDF ou imagem de até 25 MiB",
+        "Ajuste recortes e escolha transparência por região",
+        "Baixe em SVG, PNG ou PDF vetorial em milímetros",
       ],
       sampleAction: "Testar com um arquivo de exemplo",
       sampleNotice: "Exemplo interativo disponível no editor local (/mesa) ou após ativação da biblioteca v2.",
@@ -31,7 +31,7 @@ export const appCopy = {
   projects: {
     metaTitle: "Projetos | Logo Vectorization",
     title: "Projetos",
-    subtitle: "Organize seus documentos enviados, revisões e logos aprovados.",
+    subtitle: "Organize seus documentos enviados, revisões e logos aprovados",
     newProject: "Novo projeto",
     emptyTitle: "Nenhum projeto encontrado",
     emptyFiltered: "Nenhum projeto corresponde à sua busca.",
@@ -44,10 +44,10 @@ export const appCopy = {
     missingIdTitle: "Selecione um projeto",
     missingIdDescription: "Abra um projeto pela lista de projetos para ver seus documentos e logos.",
     titlePrefix: "Projeto",
-    subtitle: "Documentos enviados, logos aprovados e histórico de processamento.",
+    subtitle: "Documentos enviados, logos aprovados e histórico de processamento",
     documentsHeading: "Documentos",
     documentsEmpty: "Nenhum documento carregado neste projeto ainda.",
-    archivedHint: "arquivado — reenviar para reprocessar",
+    archivedHint: "Arquivado, reenvie para reprocessar",
     logosHeading: "Logos aprovados",
     logosEmpty: "Os logos aprovados após o processamento aparecerão aqui.",
     jobsHeading: "Histórico de processamentos",
@@ -64,7 +64,7 @@ export const appCopy = {
   logos: {
     metaTitle: "Logos | Logo Vectorization",
     title: "Todos os logos",
-    subtitle: "Biblioteca de marcas aprovadas prontas para exportar de novo sem reprocessar.",
+    subtitle: "Biblioteca de marcas aprovadas prontas para exportar de novo sem reprocessar",
     filterLabel: "Filtrar por projeto",
     allProjects: "Todos os projetos",
     emptyTitle: "Sua biblioteca de logos está vazia",
@@ -74,7 +74,7 @@ export const appCopy = {
   account: {
     metaTitle: "Conta | Logo Vectorization",
     title: "Conta",
-    subtitle: "Gerencie seu perfil, segurança, dispositivos conectados e privacidade.",
+    subtitle: "Gerencie seu perfil, segurança, dispositivos conectados e privacidade",
     profileHeading: "Perfil",
     nameLabel: "Nome de exibição",
     emailLabel: "Email",
@@ -105,6 +105,6 @@ export const appCopy = {
   devUi: {
     metaTitle: "Catálogo de UI | Logo Vectorization",
     title: "Catálogo de Design System (UX-01)",
-    subtitle: "Referência viva de tokens semânticos e componentes compostos em frontend/ui/.",
+    subtitle: "Referência viva de tokens semânticos e componentes compostos em frontend/ui/",
   },
 } as const;

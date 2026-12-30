@@ -2,7 +2,6 @@
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import { FileArrowUpIcon } from "@phosphor-icons/react/ssr";
 import { useId, useState } from "react";
 import { uiCopy } from "../content/ui.pt-BR";
 
@@ -52,7 +51,7 @@ export function FileDropzone({
 
   return (
     <div
-      className="ui-dropzone"
+      className="ui-dropzone crop-marks"
       data-dragging={dragging && !disabled}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
@@ -72,11 +71,8 @@ export function FileDropzone({
         validateAndEmit(event.dataTransfer.files);
       }}
     >
-      <span className="ui-dropzone-icon" aria-hidden="true">
-        <FileArrowUpIcon size={28} weight="duotone" />
-      </span>
-      <div style={{ display: "grid", gap: "0.25rem" }}>
-        <p className="title-3">{title}</p>
+      <div className="ui-dropzone-copy">
+        <p className="heading-5">{title}</p>
         <p className="caption-2">{subtitle}</p>
       </div>
       <Button

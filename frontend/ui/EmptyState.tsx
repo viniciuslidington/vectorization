@@ -17,8 +17,8 @@ export function EmptyState({
 }) {
   return (
     <section className="ui-empty-state" aria-label={title}>
-      {icon ? <div className="ui-empty-icon" aria-hidden="true">{icon}</div> : null}
       <div className="ui-empty-copy">
+        {icon ? <span className="ui-empty-icon" aria-hidden="true">{icon}</span> : null}
         <h2 className="heading-5">{title}</h2>
         <p className="body-3">{description}</p>
       </div>
@@ -30,7 +30,7 @@ export function EmptyState({
         </ol>
       ) : null}
       {primaryAction || secondaryAction ? (
-        <div className="ui-empty-actions">
+        <div className="ui-actions">
           {primaryAction}
           {secondaryAction}
         </div>

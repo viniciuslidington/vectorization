@@ -1,5 +1,7 @@
 import LinearProgress from "@mui/material/LinearProgress";
 
+const numberFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+
 export function UsageMeter({
   label,
   used,
@@ -20,10 +22,9 @@ export function UsageMeter({
   return (
     <div className="ui-usage-meter">
       <div className="ui-usage-meter-head">
-        <span className="caption-1">{label}</span>
-        <span className="caption-2 tabular-nums">
-          {used}
-          {unit ? ` ${unit}` : ""} / {limit}
+        <span>{label}</span>
+        <span className="tabular-nums">
+          {numberFormat.format(used)} de {numberFormat.format(limit)}
           {unit ? ` ${unit}` : ""}
         </span>
       </div>

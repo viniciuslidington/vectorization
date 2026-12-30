@@ -16,8 +16,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <Link className="auth-brand" href="/">
           <StackIcon size={18} aria-hidden="true" /> {commonCopy.brandName}
         </Link>
-        <Link href="/" className="caption-1" style={{ display: "inline-flex", alignItems: "center", gap: "0.375rem", textDecoration: "none" }}>
-          <ArrowLeftIcon size={15} aria-hidden="true" />
+        <Link href="/" className="auth-back caption-1">
+          <ArrowLeftIcon size={16} aria-hidden="true" />
           {authCopy.backToHome}
         </Link>
       </header>
