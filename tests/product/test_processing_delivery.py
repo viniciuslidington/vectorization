@@ -1138,6 +1138,106 @@ def test_dlv_exports_sync_async_cache_dedup_limits_and_isolation(
         client_unverified.__exit__(None, None, None)
 
 
+def test_export_record_ends_with_its_queue_job(
+    isolated_db: str, tmp_path: Path
+) -> None:
+    """Exhausted retries, lost workers and cancelled jobs never strand an export."""
+    clock = FrozenClock(datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC))
+    mail_dir = tmp_path / "mail"
+    blobs = MemoryBlobStore(
+        clock=clock, signing_secret=b"delivery-secret-32-bytes-0000002"
+    )
+    settings = _make_settings(isolated_db, mail_dir)
+    app = create_app(settings=settings, clock=clock, blob_store=blobs)
+    worker = create_worker(settings, clock=clock, blob_store=blobs)
+    client, _, csrf = _signup_client(
+        app, mail_dir, "strand@example.com", verify=True, clock=clock
+    )
+    try:
+        _, doc = _upload_doc(client, csrf, _four_logos_pdf(), "a.pdf")
+        job_id = client.post(
+            "/v2/jobs",
+            json={"document_id": doc["id"]},
+            headers=_mut_headers(csrf, idempotency_key="strand-job"),
+        ).json()["id"]
+        assert worker.processing_worker.tick() is True
+        asset_id = client.get(f"/v2/jobs/{job_id}").json()["regions"][0]["asset_id"]
+
+        def request_export(key: str) -> str:
+            response = client.post(
+                "/v2/exports",
+                json={
+                    "asset_id": asset_id,
+                    "format": "png",
+                    "layout": {
+                        "width_mm": 50,
+                        "height_mm": 50,
+                        "margin_mm": 5,
+                        "dpi": 300,
+                    },
+                },
+                headers=_mut_headers(csrf, idempotency_key=key),
+            )
+            assert response.status_code == 202, response.text
+            return response.json()["export_id"]
+
+        def end_queue_job(export_id: str, assignments: str) -> None:
+            with psycopg.connect(isolated_db) as conn:
+                conn.execute(
+                    f"""
+                    UPDATE jobs SET {assignments}
+                    WHERE id = (SELECT queue_job_id FROM exports WHERE id = %s)
+                    """,
+                    (export_id,),
+                )
+
+        # Storage keeps failing: the export fails when the last attempt does
+        real_put = blobs.put
+
+        def broken_put(*args, **kwargs):
+            raise TimeoutError("storage")
+
+        blobs.put = broken_put  # type: ignore[method-assign]
+        failed_id = request_export("strand-1")
+        statuses = []
+        while worker.processing_worker.tick():
+            statuses.append(client.get(f"/v2/exports/{failed_id}").json()["status"])
+        blobs.put = real_put  # type: ignore[method-assign]
+        assert len(statuses) > 1
+        assert set(statuses[:-1]) == {"running"}
+        failed = client.get(f"/v2/exports/{failed_id}").json()
+        assert failed["status"] == "failed"
+        assert failed["error_code"] == "INTERNAL_ERROR"
+
+        # The worker dies on the last attempt
+        lost_id = request_export("strand-2")
+        assert lost_id != failed_id
+        end_queue_job(
+            lost_id,
+            "status = 'running', attempt = max_attempts, lease_owner = 'dead', "
+            "lease_until = '2026-12-11T14:00:00Z'",
+        )
+        assert worker.processing_worker.recover_expired_leases() == 1
+        lost = client.get(f"/v2/exports/{lost_id}").json()
+        assert (lost["status"], lost["error_code"]) == ("failed", "WORKER_LOST")
+
+        # The queue job was cancelled before any worker took it
+        cancelled_id = request_export("strand-3")
+        end_queue_job(cancelled_id, "status = 'cancelled'")
+        worker.processing_worker.recover_expired_leases()
+        cancelled = client.get(f"/v2/exports/{cancelled_id}").json()
+        assert cancelled["status"] == "cancelled"
+
+        # A new request is not deduplicated against any of them, and completes
+        retry_id = request_export("strand-4")
+        assert retry_id not in {failed_id, lost_id, cancelled_id}
+        assert worker.processing_worker.tick() is True
+        assert client.get(f"/v2/exports/{retry_id}").json()["status"] == "completed"
+    finally:
+        worker.close()
+        client.__exit__(None, None, None)
+
+
 def test_f3_multi_user_concurrency_20_users_zero_500_zero_global_429(
     isolated_db: str, tmp_path: Path
 ) -> None:

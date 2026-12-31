@@ -119,3 +119,19 @@ test("presents the product on desktop and mobile, exposes SEO/FAQ updates, and p
   await expect(page).toHaveURL(/\/cadastro$/);
   await expect(page.getByRole("heading", { name: "Criar conta grátis" })).toBeVisible();
 });
+
+test("serves the application pages from the single-server editor mount", async ({ page }) => {
+  // No static export helper here: logo-vectorize-api --editor answers every page itself
+  await page.route("**/v2/auth/session", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ authenticated: false, user: null, csrf_token: "" }),
+    }),
+  );
+  await page.goto("/mesa");
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2Fapp%2Feditor$/);
+  await expect(page.getByRole("heading", { name: "Entrar na sua conta" })).toBeVisible();
+  await page.getByRole("link", { name: "Começar grátis" }).click();
+  await expect(page.getByRole("heading", { name: "Criar conta grátis" })).toBeVisible();
+});

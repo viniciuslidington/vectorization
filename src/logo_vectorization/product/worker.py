@@ -193,6 +193,7 @@ def create_worker(
         recovery_interval_s=recovery_interval_s,
         kill_grace_s=kill_grace_s,
         export_handler=delivery.run_export_job,
+        settle_exports=delivery.settle_ended_exports,
     )
 
     return ProductWorker(

@@ -34,3 +34,37 @@ def test_stripes_match_full_render_and_keep_alpha_and_density(monkeypatch):
         assert all(
             difference.getpixel(point) == 0 for point in ((30, 26), (42, 39), (53, 52))
         )
+
+
+def test_logo_box_matches_a_full_page_render_without_its_viewport_clip():
+    logo = """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+      <defs>
+        <clipPath id="edge"><rect width="10" height="10"/></clipPath>
+        <clipPath id="inner"><rect x="2" width="8" height="10"/></clipPath>
+      </defs>
+      <g clip-path="url(#edge)">
+        <path fill="#1a2640" d="M-90 -90H90V90H-90Z"/>
+        <circle cx="5" cy="5" r="3" fill="#40b373"/>
+      </g>
+      <g clip-path="url(#inner)"><path fill="#ed2000" d="M0 0H4V2H0Z"/></g>
+    </svg>
+    """
+    root = ET.fromstring(logo)
+    _strip_png.drop_viewport_clip(root)
+    groups = root.findall("{http://www.w3.org/2000/svg}g")
+    assert [group.get("clip-path") for group in groups] == [None, "url(#inner)"]
+
+    target = BytesIO()
+    _strip_png.write_striped_png(target, root, (60, 90), 300, (10, 25, 40, 40))
+    page = ET.fromstring(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 90"></svg>'
+    )
+    nested = ET.fromstring(logo)
+    nested.attrib.update(x="10", y="25", width="40", height="40", overflow="hidden")
+    page.append(nested)
+    with Image.open(target) as placed:
+        difference = ImageChops.difference(placed, render_svg(page, (60, 90)))
+        assert max(high for _, high in difference.getextrema()) <= 2
+        assert placed.getpixel((9, 45))[3] == 0
+        assert placed.getpixel((10, 45)) == (26, 38, 64, 255)

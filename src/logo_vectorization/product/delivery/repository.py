@@ -347,6 +347,26 @@ class DeliveryRepository:
             (error_code, error_message, now, now, export_id, owner_id),
         )
 
+    def settle_ended_queue_jobs(
+        self, conn: psycopg.Connection[Any], *, now: datetime
+    ) -> int:
+        """Close in-flight exports whose queue job already failed or was cancelled."""
+        return conn.execute(
+            """
+            UPDATE exports
+            SET status = jobs.status,
+                error_code = jobs.error_code,
+                error_message = jobs.error_message,
+                updated_at = %s,
+                finished_at = %s
+            FROM jobs
+            WHERE exports.queue_job_id = jobs.id
+              AND exports.status IN ('queued', 'running')
+              AND jobs.status IN ('failed', 'cancelled')
+            """,
+            (now, now),
+        ).rowcount
+
     def mark_cancelled(
         self,
         conn: psycopg.Connection[Any],

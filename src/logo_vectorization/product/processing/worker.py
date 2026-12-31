@@ -30,6 +30,8 @@ DEFAULT_RECOVERY_INTERVAL_SECONDS = 10.0
 
 ExportJobHandler = Callable[[ExportJobTask, CancellationHandle], None]
 InspectJobHandler = Callable[[UUID, UUID, CancellationHandle], None]
+# Runs in the transaction that ends export jobs, so their records end with them.
+SettleExports = Callable[[Any], None]
 
 
 def default_worker_id() -> str:
@@ -59,6 +61,7 @@ class ProcessingWorker:
         kill_grace_s: float = 2.0,
         export_handler: ExportJobHandler | None = None,
         inspect_handler: InspectJobHandler | None = None,
+        settle_exports: SettleExports | None = None,
         region_executor: Callable[..., ProcessedRegionResult] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
@@ -79,6 +82,7 @@ class ProcessingWorker:
         self._kill_grace_s = max(0.05, kill_grace_s)
         self._export_handler = export_handler
         self._inspect_handler = inspect_handler
+        self._settle_exports = settle_exports or (lambda conn: None)
         self._logger = logger or get_product_logger()
         self._repo = ProcessingRepository()
         self._runner = JobRunner(
@@ -115,6 +119,7 @@ class ProcessingWorker:
         now = self._clock.now()
         with self._db.transaction() as conn:
             recovered = self._repo.recover_expired_leases(conn, now=now)
+            self._settle_exports(conn)
         if recovered > 0:
             self._metrics.inc_worker_lease_expired(recovered)
             log_structured(
@@ -255,6 +260,8 @@ class ProcessingWorker:
                     worker_id=self.worker_id,
                     now=self._clock.now(),
                 )
+                if job.kind == "export":
+                    self._settle_exports(conn)
             log_structured(
                 self._logger,
                 logging.INFO,
@@ -280,6 +287,8 @@ class ProcessingWorker:
                     error_message="Falha de infraestrutura durante o processamento.",
                     now=self._clock.now(),
                 )
+                if job.kind == "export":
+                    self._settle_exports(conn)
         finally:
             stop_hb.set()
             wake_hb.set()

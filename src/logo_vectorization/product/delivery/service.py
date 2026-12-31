@@ -482,6 +482,10 @@ class DeliveryService:
                         now=self._clock.now(),
                     )
 
+    def settle_ended_exports(self, conn: Any) -> None:
+        """Worker hook: close exports whose queue job ended without completing them."""
+        self._repo.settle_ended_queue_jobs(conn, now=self._clock.now())
+
     def purge_expired_cache(self) -> int:
         """Delete expired `exports_cache` entries (7-day TTL) and their blobs."""
         now = self._clock.now()

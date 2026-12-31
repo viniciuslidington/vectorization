@@ -152,7 +152,8 @@ def render_asset_export(
                 422, "LIMIT_EXCEEDED", "PNG dimensions exceed the print limit."
             )
     started = monotonic()
-    seconds = 120 if pixels and pixels[0] * pixels[1] > STANDARD_PRINT_PIXELS else 30
+    # Outlined or clipped logos can take most of 30 seconds at A2 and 300 DPI.
+    seconds = 120 if pixels else 30
     deadline = started + min(seconds, config.limits.max_instance_seconds)
     current_svg = svg
     if layout.outline != "none":

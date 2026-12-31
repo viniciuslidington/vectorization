@@ -9,7 +9,7 @@ from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -68,7 +68,12 @@ def install_v2_cors(
         allow_origin_regex=preview_origin_regex,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+        allow_headers=[
+            "Content-Type",
+            "X-CSRF-Token",
+            "Idempotency-Key",
+            "X-Filename",
+        ],
         max_age=600,
     )
 
@@ -204,24 +209,29 @@ _EDITOR_POLICY = (
 
 def mount_editor(app: FastAPI, editor: Path) -> None:
     """Serve the optional static editor export for local/single-container setups."""
-    index = editor / "index.html"
-
-    @app.get("/", include_in_schema=False)
-    def editor_index() -> FileResponse:
-        return FileResponse(index, headers={"Content-Security-Policy": _EDITOR_POLICY})
-
-    @app.get("/mesa", include_in_schema=False)
-    def editor_workbench() -> FileResponse:
-        return FileResponse(
-            editor / "mesa.html",
-            headers={"Content-Security-Policy": _EDITOR_POLICY},
-        )
-
-    @app.get("/icon.png", include_in_schema=False)
-    def editor_icon() -> FileResponse:
-        return FileResponse(editor / "icon.png", media_type="image/png")
-
     app.mount("/_next/static", StaticFiles(directory=editor / "_next" / "static"))
+
+    # Only the exported files are reachable, each under the URL the frontend links:
+    # pages without ".html", and navigation payloads and icons under their own name.
+    exported: dict[str, Path] = {}
+    for file in editor.rglob("*"):
+        name = file.relative_to(editor).as_posix()
+        if name.startswith("_next/") or not file.is_file():
+            continue
+        exported["" if name == "index.html" else name.removesuffix(".html")] = file
+
+    # Registered after the API routes, which therefore keep precedence.
+    @app.get("/{path:path}", include_in_schema=False)
+    def editor_file(path: str) -> FileResponse:
+        file = exported.get(path)
+        if file is None:
+            raise HTTPException(status_code=404)
+        headers = (
+            {"Content-Security-Policy": _EDITOR_POLICY}
+            if file.suffix == ".html"
+            else None
+        )
+        return FileResponse(file, headers=headers)
 
 
 def _requires_csrf_header(request: Request) -> bool:

@@ -38,8 +38,8 @@ async function findStaticFile(pathname: string): Promise<{ path: string; content
 }
 
 /**
- * Serves static files from `frontend/out` for routes that `logo-vectorize-api`
- * does not mount directly (e.g. /entrar, /cadastro, /app/*, /robots.txt, /sitemap.xml).
+ * Serves static files from `frontend/out` for routes such as /entrar, /app/* and
+ * /robots.txt, so these specs do not depend on the server's own editor mount.
  */
 export async function mountStaticExport(page: Page) {
   await page.route("**/*", async (route) => {

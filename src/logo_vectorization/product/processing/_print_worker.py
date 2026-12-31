@@ -3,7 +3,6 @@
 import json
 import resource
 import sys
-from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -32,9 +31,8 @@ def main() -> None:
         SvgBudgetExceeded,
         SvgGeometryBudgetExceeded,
         inspect_svg,
-        render_svg,
     )
-    from ._strip_png import STRIP_PIXELS, write_striped_png
+    from ._strip_png import drop_viewport_clip, write_striped_png
     from .printing import OUTLINE_BUDGET_EXIT, PrintRequest
 
     options, pixels, lengths = json.loads(sys.stdin.buffer.readline(1024))
@@ -104,6 +102,22 @@ def main() -> None:
 
     root, _ = inspect_svg(svgs[0])
     width, height = _logo_size(root, *available)
+    left, top = (layout.width_mm - width) / 2, (layout.height_mm - height) / 2
+    if layout.format == "png":
+        scale_x, scale_y = pixels[0] / layout.width_mm, pixels[1] / layout.height_mm
+        x, y = round(left * scale_x), round(top * scale_y)
+        box = (
+            x,
+            y,
+            max(1, round((left + width) * scale_x) - x),
+            max(1, round((top + height) * scale_y) - y),
+        )
+        drop_viewport_clip(root)
+        write_striped_png(
+            sys.stdout.buffer, root, (pixels[0], pixels[1]), layout.dpi, box
+        )
+        return
+
     page = ET.Element(
         f"{{{_SVG_NAMESPACE}}}svg",
         {
@@ -111,31 +125,18 @@ def main() -> None:
         },
     )
     root.attrib.update(
-        x=str((layout.width_mm - width) / 2),
-        y=str((layout.height_mm - height) / 2),
+        x=str(left),
+        y=str(top),
         width=str(width),
         height=str(height),
         overflow="hidden",
         preserveAspectRatio="xMidYMid meet",
     )
     page.append(root)
-    if layout.format == "svg":
-        ET.register_namespace("", _SVG_NAMESPACE)
-        page.set("width", f"{layout.width_mm}mm")
-        page.set("height", f"{layout.height_mm}mm")
-        sys.stdout.buffer.write(ET.tostring(page, encoding="utf-8"))
-        return
-
-    # A single render of a whole A2 page at 300 DPI does not fit the memory cap.
-    if pixels[0] * pixels[1] > STRIP_PIXELS:
-        write_striped_png(sys.stdout.buffer, page, (pixels[0], pixels[1]), layout.dpi)
-        return
-
-    png = BytesIO()
-    render_svg(page, (pixels[0], pixels[1])).save(
-        png, format="PNG", dpi=(layout.dpi, layout.dpi)
-    )
-    sys.stdout.buffer.write(png.getbuffer())
+    ET.register_namespace("", _SVG_NAMESPACE)
+    page.set("width", f"{layout.width_mm}mm")
+    page.set("height", f"{layout.height_mm}mm")
+    sys.stdout.buffer.write(ET.tostring(page, encoding="utf-8"))
 
 
 if __name__ == "__main__":

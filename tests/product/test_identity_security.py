@@ -419,7 +419,7 @@ def test_origin_csrf_and_cors_policies(isolated_db: str) -> None:
             headers={
                 "Origin": "https://preview-pr42.vercel.app",
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "Content-Type, X-CSRF-Token",
+                "Access-Control-Request-Headers": "Content-Type, X-CSRF-Token, X-Filename",
             },
         )
         assert preflight_preview.status_code == 200
