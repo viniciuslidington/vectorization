@@ -20,22 +20,17 @@ export const paperById = new Map(paperSizes.map((paper) => [paper.id, paper]));
 export const defaultPaper = "a2";
 
 type PrintSizePreference = { paper: string; widthMm: number; heightMm: number };
+/** Custom width and height as typed, in millimeters. */
 export type PageSizeInput = { paper: string; width: string; height: string };
 const storageKey = "logo-vectorization.print-size.v1";
 export const centimeters = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
-
-export function millimeters(value: string) {
-  const scaled = Number(value) * 10;
-  const rounded = Math.round(scaled);
-  return Math.abs(scaled - rounded) <= 1e-8 ? rounded : NaN;
-}
 
 export function sizeLabel(widthMm: number, heightMm: number) {
   return `${centimeters.format(widthMm / 10)} × ${centimeters.format(heightMm / 10)} cm`;
 }
 
 export function pageDimensions({ paper, width, height }: PageSizeInput) {
-  if (paper === "custom") return { widthMm: millimeters(width), heightMm: millimeters(height) };
+  if (paper === "custom") return { widthMm: Number(width), heightMm: Number(height) };
   const preset = paperById.get(paper);
   return { widthMm: preset?.widthMm ?? NaN, heightMm: preset?.heightMm ?? NaN };
 }

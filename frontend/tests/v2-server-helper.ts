@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -69,6 +69,9 @@ export type V2TestStack = {
   dbUrl: string;
   stop: () => Promise<void>;
   markEmailVerified: (email: string) => void;
+  /** Leaves the account as one created with Google. */
+  removePassword: (email: string) => void;
+  passwordResetToken: (email: string) => Promise<string | null>;
 };
 
 export async function startV2TestStack(dbUrl: string, options?: { withWorker?: boolean }): Promise<V2TestStack> {
@@ -218,27 +221,39 @@ export async function startV2TestStack(dbUrl: string, options?: { withWorker?: b
 
   await new Promise<void>((resolveListen) => proxyServer.listen(proxyPort, "127.0.0.1", resolveListen));
 
+  function updateUser(email: string, assignment: string) {
+    const res = spawnSync(
+      "uv",
+      [
+        "run",
+        "--locked",
+        "--all-extras",
+        "python",
+        "-c",
+        `import os, sys, psycopg; conn = psycopg.connect(os.environ['DATABASE_URL']); conn.execute("UPDATE users SET ${assignment} WHERE email = %s", (sys.argv[1],)); conn.commit(); conn.close()`,
+        email,
+      ],
+      { cwd: REPO_ROOT, env, encoding: "utf8" },
+    );
+    if (res.status !== 0) {
+      throw new Error(`Failed to update the user: ${res.stderr}`);
+    }
+  }
+
   return {
     origin,
     apiOrigin,
     dbUrl,
-    markEmailVerified: (email: string) => {
-      const res = spawnSync(
-        "uv",
-        [
-          "run",
-          "--locked",
-          "--all-extras",
-          "python",
-          "-c",
-          "import os, sys, psycopg; conn = psycopg.connect(os.environ['DATABASE_URL']); conn.execute(\"UPDATE users SET email_verified_at = now() WHERE email = %s\", (sys.argv[1],)); conn.commit(); conn.close()",
-          email,
-        ],
-        { cwd: REPO_ROOT, env, encoding: "utf8" },
-      );
-      if (res.status !== 0) {
-        throw new Error(`Failed to verify email: ${res.stderr}`);
+    markEmailVerified: (email) => updateUser(email, "email_verified_at = now()"),
+    removePassword: (email) => updateUser(email, "password_hash = NULL"),
+    passwordResetToken: async (email) => {
+      const mailDir = resolve(tempRoot, "mail");
+      const names = await readdir(mailDir).catch(() => [] as string[]);
+      for (const name of names.filter((item) => item.includes("_reset_password_"))) {
+        const mail = JSON.parse(await readFile(resolve(mailDir, name), "utf8")) as { to: string; data: { link: string } };
+        if (mail.to === email) return new URL(mail.data.link).searchParams.get("token");
       }
+      return null;
     },
     stop: async () => {
       proxyServer.close();

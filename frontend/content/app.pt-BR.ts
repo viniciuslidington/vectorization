@@ -88,6 +88,8 @@ export const appCopy = {
     securityHeading: "Segurança e acesso",
     passwordStatusSet: "Senha definida",
     passwordStatusUnset: "Conta sem senha (acesso via Google)",
+    passwordSetupHint: "Para criar uma senha, abra o link que enviaremos para o seu email.",
+    passwordSetupSend: "Enviar link para definir senha",
     googleHeading: "Conta Google",
     googleLinked: "Vinculada",
     googleUnlinked: "Não vinculada",

@@ -17,7 +17,7 @@ import {
   useUnlinkGoogle,
   useUsage,
 } from "../../../lib/api/hooks";
-import { useLogout, useLogoutAll, useResendVerification } from "../../../lib/api/session";
+import { useForgotPassword, useLogout, useLogoutAll, useResendVerification } from "../../../lib/api/session";
 import { ConfirmDialog, PageHeader, StatusBadge, UsageMeter, useToast } from "../../../ui";
 
 export default function ContaPage() {
@@ -30,6 +30,7 @@ export default function ContaPage() {
   const unlinkGoogle = useUnlinkGoogle();
   const deleteAccount = useDeleteAccount();
   const resendVerification = useResendVerification();
+  const forgotPassword = useForgotPassword();
   const logout = useLogout();
   const logoutAll = useLogoutAll();
   const { showToast } = useToast();
@@ -78,6 +79,19 @@ export default function ContaPage() {
     } catch (cause) {
       showToast({
         message: cause instanceof V2ApiError ? cause.message : "Não foi possível atualizar a senha.",
+        severity: "error",
+      });
+    }
+  }
+
+  // Without a current password to confirm, the emailed link proves who is asking.
+  async function handleSendPasswordLink(email: string) {
+    try {
+      await forgotPassword.mutateAsync({ email });
+      showToast({ message: `Enviamos um link para ${email}.`, severity: "success" });
+    } catch (cause) {
+      showToast({
+        message: cause instanceof V2ApiError ? cause.message : "Não foi possível enviar o link.",
         severity: "error",
       });
     }
@@ -175,11 +189,24 @@ export default function ContaPage() {
       <section className="ui-section">
         <h2 className="title-3">{appCopy.account.securityHeading}</h2>
 
-        <form onSubmit={(event) => void handlePasswordSubmit(event)} className="ui-form">
-          <p className="caption-2">
-            {user?.has_password ? appCopy.account.passwordStatusSet : appCopy.account.passwordStatusUnset}
-          </p>
-          {user?.has_password ? (
+        {user && !user.has_password ? (
+          <div className="ui-form">
+            <p className="caption-2">{appCopy.account.passwordStatusUnset}</p>
+            <p className="caption-2">{appCopy.account.passwordSetupHint}</p>
+            <div>
+              <Button
+                type="button"
+                variant="outlined"
+                loading={forgotPassword.isPending}
+                onClick={() => void handleSendPasswordLink(user.email)}
+              >
+                {appCopy.account.passwordSetupSend}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={(event) => void handlePasswordSubmit(event)} className="ui-form">
+            <p className="caption-2">{appCopy.account.passwordStatusSet}</p>
             <TextField
               type="password"
               label="Senha atual"
@@ -189,27 +216,27 @@ export default function ContaPage() {
               required
               fullWidth
             />
-          ) : null}
-          <TextField
-            type="password"
-            label={user?.has_password ? "Nova senha" : "Definir senha"}
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            required
-            fullWidth
-          />
-          <PasswordStrength password={newPassword} />
-          <div>
-            <Button
-              type="submit"
-              variant="outlined"
-              disabled={changePassword.isPending || newPassword.length < 10 || (Boolean(user?.has_password) && !currentPassword)}
-            >
-              {changePassword.isPending ? "Salvando senha…" : user?.has_password ? "Alterar senha" : "Definir senha"}
-            </Button>
-          </div>
-        </form>
+            <TextField
+              type="password"
+              label="Nova senha"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+              fullWidth
+            />
+            <PasswordStrength password={newPassword} />
+            <div>
+              <Button
+                type="submit"
+                variant="outlined"
+                disabled={changePassword.isPending || newPassword.length < 10 || !currentPassword}
+              >
+                {changePassword.isPending ? "Salvando senha…" : "Alterar senha"}
+              </Button>
+            </div>
+          </form>
+        )}
 
         <div className="ui-subsection">
           <h3 className="title-4">{appCopy.account.googleHeading}</h3>

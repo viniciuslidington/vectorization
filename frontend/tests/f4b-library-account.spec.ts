@@ -211,3 +211,27 @@ test("loads every page of the project list and of a search", async ({ page }) =>
     await expect(loadMore).toBeHidden();
   }
 });
+
+test("sets a first password for a Google-only account through the emailed link", async ({ page }) => {
+  const email = `google-${randomUUID()}@grafica.example`;
+  await signUpViaUi(page, stack.origin, email, "senha-segura-10", "Ana Gráfica");
+  stack.removePassword(email);
+
+  await page.goto(`${stack.origin}/app/conta`);
+  await expect(page.getByText("Conta sem senha (acesso via Google)")).toBeVisible();
+  await expect(page.getByLabel(/^Senha atual/)).toHaveCount(0);
+  await assertNoSeriousA11yViolations(page, "/app/conta without a password");
+  await page.getByRole("button", { name: "Enviar link para definir senha" }).click();
+  await expect(page.getByText(`Enviamos um link para ${email}.`)).toBeVisible();
+
+  await expect.poll(() => stack.passwordResetToken(email), { timeout: 15_000 }).not.toBeNull();
+  await page.goto(`${stack.origin}/redefinir-senha?token=${await stack.passwordResetToken(email)}`);
+  await page.getByLabel(/^Nova senha/).fill("primeira-senha-10");
+  await page.getByLabel(/^Confirmar nova senha/).fill("primeira-senha-10");
+  await page.getByRole("button", { name: "Salvar nova senha" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto(`${stack.origin}/app/conta`);
+  await expect(page.getByText("Senha definida")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Alterar senha" })).toBeVisible();
+});

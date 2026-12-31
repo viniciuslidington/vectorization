@@ -262,6 +262,15 @@ test("4. exports with custom paper size and outline in advanced export drawer an
   await expect(page.getByRole("region", { name: "Resultados" })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Para impressão…" }).first().click();
   await expect(page.getByRole("region", { name: "Exportação para impressão" }).getByRole("combobox", { name: "Tamanho da página" })).toContainText("A3 retrato");
+
+  // Custom sizes are typed in millimeters
+  await printRegion.getByRole("combobox", { name: "Tamanho da página" }).click();
+  await page.getByRole("option", { name: "Personalizado (mm)" }).click();
+  await printRegion.getByLabel("Largura (mm)").fill("90");
+  await printRegion.getByLabel("Altura (mm)").fill("50");
+  await expect(printRegion.getByText("9 × 5 cm")).toBeVisible();
+  const cardDownload = await download(page, "Baixar PDF vetorial");
+  expect(cardDownload.suggestedFilename()).toContain("90x50mm");
 });
 
 test("5. supports preview surface switching (checker, light, dark) in results comparison", async ({ page }) => {
