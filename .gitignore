@@ -18,3 +18,4 @@ dist/
 /frontend/*.tsbuildinfo
 .vercel/
 .env*
+!.env.example

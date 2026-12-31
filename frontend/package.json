@@ -6,7 +6,10 @@
     "dev": "node ../scripts/dev.mjs",
     "dev:neon": "node ../scripts/dev.mjs --neon",
     "build": "next build --webpack",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "typecheck": "tsc --noEmit",
+    "gen:api": "node scripts/gen-api.mjs",
+    "check:api": "node scripts/gen-api.mjs --check",
     "test": "playwright test"
   },
   "dependencies": {
@@ -16,16 +19,20 @@
     "@mui/material": "9.6.0",
     "@mui/material-nextjs": "9.6.0",
     "@phosphor-icons/react": "2.1.10",
+    "@tanstack/react-query": "^5.108.7",
     "geist": "1.9.2",
     "next": "16.4.6",
+    "openapi-fetch": "^0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.65.1",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.9"
   }
 }

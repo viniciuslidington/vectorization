@@ -9,7 +9,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from logo_vectorization._local_worker import worker_command
+from logo_vectorization._local_worker import run_worker_subprocess, worker_command
 from logo_vectorization.core import (
     ArtifactRef,
     Config,
@@ -152,7 +152,7 @@ class IngestionParser:
                 TemporaryDirectory(prefix="logo-ingestion-") as directory,
                 TemporaryFile() as output,
             ):
-                result = run(
+                result = run_worker_subprocess(
                     worker_command("logo_vectorization.ingestion._worker"),
                     input=request + data,
                     stdout=output,
@@ -160,7 +160,7 @@ class IngestionParser:
                     cwd=directory,
                     env={},
                     timeout=max(0, deadline - monotonic()),
-                    check=False,
+                    fallback_run=run,
                 )
                 if result.returncode != 0:
                     raise ingestion_error(ErrorCode.INTERNAL_ERROR)

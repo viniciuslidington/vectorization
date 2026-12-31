@@ -40,11 +40,20 @@ erDiagram
 
 ```python
 class BlobStore(Protocol):
-    def put(self, key: BlobKey, data: bytes | BinaryIO, *, content_type: str, sha256: str) -> None: ...
-    def get(self, key: BlobKey) -> bytes: ...           # para workers e motor
-    def open(self, key: BlobKey) -> BinaryIO: ...       # streaming
+    def put(
+        self, key: BlobKey, data: bytes | BinaryIO, *, content_type: str, sha256: str
+    ) -> None: ...
+    def get(self, key: BlobKey) -> bytes: ...  # para workers e motor
+    def open(self, key: BlobKey) -> BinaryIO: ...  # streaming
     def delete_prefix(self, prefix: str) -> int: ...
-    def signed_url(self, key: BlobKey, *, ttl_s: int, filename: str | None, disposition: Literal["inline", "attachment"]) -> str: ...
+    def signed_url(
+        self,
+        key: BlobKey,
+        *,
+        ttl_s: int,
+        filename: str | None,
+        disposition: Literal["inline", "attachment"],
+    ) -> str: ...
 ```
 
 - Adaptadores: `S3BlobStore` (Cloudflare R2 ou qualquer S3), `FsBlobStore` (dev, em diretório configurável) e `MemoryBlobStore` (testes).
@@ -129,21 +138,22 @@ Quando o original expira, o documento fica `status=archived`: a seleção e os a
 ```python
 @dataclass(frozen=True)
 class Limits:
-    max_file_bytes: int          # 25 MiB
-    max_pages: int               # 20
-    monthly_regions: int         # ex.: 50 regiões processadas/mês
-    max_concurrent_jobs: int     # 1
-    storage_bytes: int           # ex.: 200 MiB de assets
-    source_retention_days: int   # 30
-    max_print_dpi: int           # 300 (600 em planos futuros)
+    max_file_bytes: int  # 25 MiB
+    max_pages: int  # 20
+    monthly_regions: int  # ex.: 50 regiões processadas/mês
+    max_concurrent_jobs: int  # 1
+    storage_bytes: int  # ex.: 200 MiB de assets
+    source_retention_days: int  # 30
+    max_print_dpi: int  # 300 (600 em planos futuros)
     print_exports_require_verified_email: bool  # True
+
 
 class Entitlements(Protocol):
     def limits_for(self, user_id: UserId) -> Limits: ...
 ```
 
 - Implementação inicial: `StaticEntitlements` lê o plano de `user_plans(user_id, plan, updated_at)` (todo mundo `free`) e os limites de uma tabela de constantes no código.
-- **Todos** os pontos de checagem passam por `entitlements.check(user, Action.X)`, que levanta `402 QUOTA_EXCEEDED` com `{limit, used, resets_at}`: upload, criação de job, export e armazenamento.
+- **Todos** os pontos de checagem passam por `entitlements.check(user, Action.X)`, que levanta `402 QUOTA_EXCEEDED` com `{limit, used, resets_at}`: upload, criação de job, export e armazenamento. Na criação de job, as regiões ainda não processadas de jobs na fila ou em execução contam como usadas; cancelar o job as devolve.
 - Os números da tabela acima são **propostas** para validar com o produto antes do lançamento.
 
 ### LIB-10: Medição de uso

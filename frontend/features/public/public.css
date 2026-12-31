@@ -1,0 +1,133 @@
+.public-page {
+  --pub-paper: #f8f6f0;
+  --pub-sheet: #fffdf8;
+  --pub-ink: #23211f;
+  --pub-secondary: #514d46;
+  --pub-line: rgb(35 33 31 / 10%);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100svh;
+  background: var(--pub-paper);
+  color: var(--pub-ink);
+}
+
+.public-width {
+  width: min(75rem, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+.public-header {
+  border-bottom: 1px solid var(--pub-line);
+}
+
+.public-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 4rem;
+  padding-block: 0.5rem;
+}
+
+.public-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.public-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.public-main {
+  width: min(48rem, calc(100% - 2rem));
+  min-width: 0;
+  margin-inline: auto;
+  padding-block: 3rem;
+  display: grid;
+  gap: 2rem;
+  align-content: start;
+}
+
+.public-card {
+  min-width: 0;
+  padding: 2rem;
+  border-radius: 1rem;
+  background: var(--pub-sheet);
+  border: 1px solid var(--pub-line);
+  display: grid;
+  gap: 1.5rem;
+}
+
+.public-section {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.public-list {
+  display: grid;
+  gap: 0.75rem;
+  padding-left: 1.25rem;
+  margin: 0;
+  color: var(--pub-secondary);
+}
+
+.public-license-list {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.public-license-item {
+  padding: 1rem;
+  border: 1px solid var(--pub-line);
+  border-radius: 0.75rem;
+  background: var(--pub-paper);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.public-footer {
+  border-top: 1px solid var(--pub-line);
+  padding-block: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: var(--pub-secondary);
+}
+
+.public-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.public-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.public-footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+@media (max-width: 38rem) {
+  .public-main {
+    padding-block: 2rem;
+  }
+  .public-card {
+    padding: 1.25rem;
+  }
+}

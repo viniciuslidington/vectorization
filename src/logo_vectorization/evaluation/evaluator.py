@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 import numpy as np
 from PIL import Image, ImageCms
 
-from .._local_worker import worker_command
+from .._local_worker import run_worker_subprocess, worker_command
 from ..core.config import Config
 from ..core.coordinates import Bounds, Frame, Transform, local_to_page
 from ..core.errors import ErrorCode, Issue, Scope, Severity, Stage, StageError
@@ -111,7 +111,7 @@ def _render(
             TemporaryFile() as pixels,
         ):
             _require_time(deadline)
-            child = run(
+            child = run_worker_subprocess(
                 (
                     *worker_command("logo_vectorization.evaluation._render_worker"),
                     *map(str, (*size, len(payload), max_address_space)),
@@ -122,7 +122,7 @@ def _render(
                 cwd=directory,
                 env={"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
                 timeout=max(0, deadline - monotonic()),
-                check=False,
+                fallback_run=run,
             )
             pixels.seek(0)
             raw = pixels.read(output + 1)

@@ -8,7 +8,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from logo_vectorization._local_worker import worker_command
+from logo_vectorization._local_worker import run_worker_subprocess, worker_command
 from logo_vectorization.core import (
     ArtifactRef,
     Config,
@@ -78,7 +78,7 @@ def create_crop(
             TemporaryDirectory(prefix="logo-crop-") as directory,
             TemporaryFile() as output,
         ):
-            result = run(
+            result = run_worker_subprocess(
                 worker_command("logo_vectorization.isolation._crop_worker"),
                 input=header + payload,
                 stdout=output,
@@ -86,7 +86,7 @@ def create_crop(
                 cwd=directory,
                 env={},
                 timeout=min(limits.max_document_seconds, limits.max_instance_seconds),
-                check=False,
+                fallback_run=run,
             )
             if result.returncode != 0:
                 raise CropError(ErrorCode.INTERNAL_ERROR)

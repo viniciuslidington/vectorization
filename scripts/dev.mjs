@@ -4,7 +4,7 @@
  * (`uvicorn --reload`) behind a single loopback origin without needing `next build`.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -67,6 +67,18 @@ if (useNeon && !frontendOnly) {
     process.exit(1);
   }
   apiEnv.DATABASE_URL = databaseUrl;
+  const migration = spawnSync(
+    "uv",
+    ["run", "--locked", "--all-extras", "logo-vectorize-migrate"],
+    { cwd: repoRoot, env: apiEnv, stdio: "inherit" },
+  );
+  if (migration.error) {
+    console.error(`Failed to run database migrations: ${migration.error.message}`);
+    process.exit(1);
+  }
+  if (migration.status !== 0) {
+    process.exit(migration.status ?? 1);
+  }
 }
 if (useNeon) {
   delete webEnv.DATABASE_URL;
@@ -125,8 +137,11 @@ const allowedOrigins = new Set([
 function isApiPath(rawUrl) {
   const pathname = (rawUrl ?? "/").split("?", 1)[0];
   return (
-    pathname === "/v1" ||
-    pathname.startsWith("/v1/") ||
+    pathname === "/v2" ||
+    pathname.startsWith("/v2/") ||
+    pathname.startsWith("/_dev/") ||
+    pathname === "/healthz" ||
+    pathname === "/readyz" ||
     pathname === "/openapi.json"
   );
 }

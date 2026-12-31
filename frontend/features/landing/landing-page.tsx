@@ -1,160 +1,149 @@
 "use client";
 
 import Button from "@mui/material/Button";
-import {
-  ArrowRightIcon, BoundingBoxIcon, CircleHalfIcon, CopySimpleIcon, IntersectIcon, PlusIcon, StackIcon,
-} from "@phosphor-icons/react/ssr";
-import { useEffect, useRef, useState } from "react";
-import { LoginDialog } from "../auth/login-dialog";
-import { InteractiveGrid } from "./interactive-grid";
+import { ArrowRightIcon, ListIcon, PlusIcon, StackIcon } from "@phosphor-icons/react/ssr";
+import Link from "next/link";
+import { useRef } from "react";
+import { commonCopy } from "../../content/common.pt-BR";
+import { landingCopy } from "../../content/landing.pt-BR";
 import { useSectionScroll } from "./use-section-scroll";
 import { VectorScene } from "./vector-scene";
 import "./landing.css";
 
-const benefits = [
-  { Icon: BoundingBoxIcon, title: "Um arquivo, várias marcas", text: "Detecte regiões e ajuste os limites de cada logo antes de processar." },
-  { Icon: CircleHalfIcon, title: "Controle sobre o fundo", text: "Peça transparência em lote e personalize as regiões que precisam manter o fundo." },
-  { Icon: CopySimpleIcon, title: "Exportação pronta para uso", text: "Baixe SVG, PNG ou um PDF vetorial em lote no tamanho de página escolhido." },
-] as const;
-
-const steps = [
-  ["Envie o arquivo", "Comece com um PDF ou uma imagem que contenha os logos."],
-  ["Revise as regiões", "Confira a detecção e ajuste o recorte e o fundo de cada marca."],
-  ["Exporte os resultados", "Baixe os logos aprovados separadamente ou em um único PDF."],
-] as const;
-
-const questions = [
-  ["formatos", "Quais arquivos posso enviar?", "Você pode enviar PDF, PNG, JPEG ou WebP."],
-  ["multiplos", "Posso extrair vários logos de um PDF?", "Sim. A mesa mostra as regiões detectadas para você revisar e selecionar quais quer processar."],
-  ["fundo", "A transparência funciona em todos os arquivos?", "Depende de como o fundo foi salvo. Se o app não conseguir separá-lo do logo com segurança, a região fica para revisão."],
-  ["pdf", "Como funciona o PDF em lote?", "Cada logo aprovado vai para uma página. Você pode escolher A0 a A6, em retrato ou paisagem, ou informar as medidas."],
-  ["acesso", "Como acesso a mesa de vetorização?", "Na versão hospedada, clique em Acessar a mesa e informe a chave fornecida por quem administra o acesso."],
-  ["privacidade", "O que acontece com os arquivos enviados?", "A mesa guarda os arquivos e resultados temporariamente durante a sessão. Você pode descartar o arquivo no editor e baixar os resultados que deseja manter."],
-] as const;
-
-function Tagline() {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const node = heading.current;
-    if (!node || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      node.dataset.revealed = "true";
-      observer.disconnect();
-    }, { threshold: 0.35 });
-    node.dataset.revealed = "false";
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  const lines = ["Cada marca no seu arquivo.", "A mesma identidade, em qualquer tamanho."];
-  let offset = 0;
-  return <div className="landing-tagline">
-    <h2 ref={heading} className="landing-heading-3" aria-label={lines.join(" ")}>
-      {lines.map((line) => <span key={line} className="tagline-line" aria-hidden="true">
-        {line.split(" ").map((word) => <span className="tagline-word" key={word}
-          style={{ transitionDelay: `${offset++ * 55}ms` }}>{word} </span>)}
-      </span>)}
-    </h2>
-  </div>;
-}
-
 export function LandingPage() {
-  const [loginOpen, setLoginOpen] = useState(false);
-  const content = useRef<HTMLElement>(null);
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
   const followSection = useSectionScroll();
 
-  useEffect(() => {
-    if (!content.current || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const sections = content.current.querySelectorAll<HTMLElement>("[data-scroll-reveal]");
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.setAttribute("data-scroll-reveal", "visible");
-        observer.unobserve(entry.target);
-      }
-    }, { threshold: 0.14 });
-    for (const section of sections) observer.observe(section);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("entrar") !== "1") return;
-    setLoginOpen(true);
-    url.searchParams.delete("entrar");
-    window.history.replaceState(null, "", url);
-  }, []);
-
-  function closeLogin() {
-    setLoginOpen(false);
+  function closeMobileMenu() {
+    if (mobileMenu.current) mobileMenu.current.open = false;
   }
 
-  return <div className="landing" onClick={followSection}>
-    <a className="skip-link" href="#principal">Ir para o conteúdo</a>
-    <header className="landing-header">
-      <nav className="landing-nav" aria-label="Navegação principal">
-        <a className="landing-brand" href="/" aria-current="page"><span className="landing-mark"><StackIcon size={22} weight="bold" aria-hidden="true" /></span> Logo Vectorization</a>
-        <div className="landing-nav-links"><a href="#como-funciona">Como funciona</a><a href="#perguntas">Perguntas</a></div>
-        <Button type="button" variant="outlined" onClick={() => setLoginOpen(true)}>Entrar <ArrowRightIcon size={16} aria-hidden="true" /></Button>
-      </nav>
-    </header>
+  return (
+    <div className="landing" onClick={followSection}>
+      <a className="skip-link" href="#principal">
+        {commonCopy.skipToContent}
+      </a>
 
-    <main id="principal" ref={content} tabIndex={-1}>
-      <section className="landing-hero-region" aria-labelledby="landing-title">
-        <InteractiveGrid />
-        <div className="landing-hero landing-width">
-          <div className="landing-hero-copy">
-            <h1 id="landing-title">Separe seus logos.<br />Exporte em vetor.</h1>
-            <p className="body-3">Extraia várias marcas de um PDF ou imagem, ajuste o fundo de cada uma e prepare os arquivos para design e impressão.</p>
-            <Button type="button" size="large" variant="contained" onClick={() => setLoginOpen(true)}>
-              Acessar a mesa <ArrowRightIcon size={20} aria-hidden="true" />
+      <header className="landing-header">
+        <nav className="landing-nav landing-width" aria-label={landingCopy.header.mainNavLabel}>
+          <Link className="landing-brand" href="/" aria-current="page">
+            <StackIcon size={18} aria-hidden="true" /> {commonCopy.brandName}
+          </Link>
+          <div className="landing-nav-actions">
+            <div className="landing-nav-links">
+              <a href="#como-funciona">{landingCopy.header.howItWorks}</a>
+              <a href="#perguntas">{landingCopy.header.faq}</a>
+            </div>
+            <Button component={Link} href="/entrar" className="landing-sign-in">
+              {landingCopy.header.signIn}
             </Button>
-            <p className="landing-formats caption-1"><IntersectIcon size={19} aria-hidden="true" /> SVG, PNG e PDF vetorial</p>
+            <details className="landing-mobile-menu" ref={mobileMenu}>
+              <summary aria-label={landingCopy.header.mobileMenuLabel}>
+                <ListIcon size={18} aria-hidden="true" />
+              </summary>
+              <div className="landing-mobile-links">
+                <a href="#como-funciona" onClick={closeMobileMenu}>
+                  {landingCopy.header.howItWorks}
+                </a>
+                <a href="#perguntas" onClick={closeMobileMenu}>
+                  {landingCopy.header.faq}
+                </a>
+              </div>
+            </details>
           </div>
-          <VectorScene />
+        </nav>
+      </header>
+
+      <main id="principal" tabIndex={-1}>
+        <section className="landing-hero-region" aria-labelledby="landing-title">
+          <div className="landing-hero landing-width">
+            <div className="landing-hero-copy">
+              <h1 id="landing-title">{landingCopy.hero.title}</h1>
+              <p className="landing-intro">{landingCopy.hero.intro}</p>
+              <Button component={Link} href="/cadastro" size="large" variant="contained">
+                {landingCopy.hero.cta} <ArrowRightIcon size={18} aria-hidden="true" />
+              </Button>
+            </div>
+            <VectorScene />
+          </div>
+        </section>
+
+        <section className="landing-benefits landing-width" aria-label={landingCopy.benefitsAriaLabel}>
+          {landingCopy.benefits.map(({ title, text }) => (
+            <article key={title} className="landing-benefit">
+              <h2 className="title-3">{title}</h2>
+              <p className="caption-2">{text}</p>
+            </article>
+          ))}
+        </section>
+
+        <div className="landing-tagline landing-width">
+          <h2 className="landing-heading-3">{landingCopy.tagline}</h2>
         </div>
-      </section>
 
-      <section className="landing-benefits landing-width" aria-label="Recursos da mesa" data-scroll-reveal>
-        {benefits.map(({ Icon, title, text }) => <article key={title} className="landing-benefit">
-          <Icon size={25} aria-hidden="true" />
-          <h2 className="title-3">{title}</h2>
-          <p className="caption-2">{text}</p>
-        </article>)}
-      </section>
+        <section
+          className="landing-steps landing-width"
+          id="como-funciona"
+          tabIndex={-1}
+          aria-labelledby="steps-heading"
+        >
+          <h2 className="landing-heading-3" id="steps-heading">
+            {landingCopy.steps.heading}
+          </h2>
+          <ol>
+            {landingCopy.steps.items.map(({ title, text }) => (
+              <li key={title}>
+                <div>
+                  <h3 className="title-3">{title}</h3>
+                  <p className="body-3">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-      <div className="landing-width"><Tagline /></div>
+        <section
+          className="landing-faq landing-width"
+          id="perguntas"
+          tabIndex={-1}
+          aria-labelledby="faq-heading"
+        >
+          <h2 className="landing-heading-3" id="faq-heading">
+            {landingCopy.faq.heading}
+          </h2>
+          <div>
+            {landingCopy.faq.items.map(({ id, question, answer }) => (
+              <details key={id} id={id} tabIndex={-1}>
+                <summary className="title-3">
+                  {question}
+                  <PlusIcon size={19} aria-hidden="true" />
+                </summary>
+                <p className="body-3">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
 
-      <section className="landing-steps landing-width" id="como-funciona" tabIndex={-1} aria-labelledby="steps-heading" data-scroll-reveal>
-        <h2 className="landing-heading-3" id="steps-heading">Do arquivo à exportação</h2>
-        <ol>
-          {steps.map(([heading, text]) => <li key={heading}>
-            <div><h3 className="title-3">{heading}</h3><p className="body-3">{text}</p></div>
-          </li>)}
-        </ol>
-      </section>
+        <section className="landing-final landing-width" aria-labelledby="final-heading">
+          <h2 id="final-heading" className="landing-heading-3">
+            {landingCopy.finalCta.heading}
+          </h2>
+          <Button component={Link} href="/cadastro" size="large" variant="contained">
+            {landingCopy.finalCta.cta} <ArrowRightIcon size={18} aria-hidden="true" />
+          </Button>
+        </section>
+      </main>
 
-      <section className="landing-faq landing-width" id="perguntas" tabIndex={-1} aria-labelledby="faq-heading" data-scroll-reveal>
-        <h2 className="landing-heading-3" id="faq-heading">Perguntas frequentes</h2>
-        <div>{questions.map(([id, question, answer]) => <details key={id} id={id} tabIndex={-1}>
-          <summary className="title-3">{question}<PlusIcon size={19} aria-hidden="true" /></summary>
-          <p className="body-3">{answer}</p>
-        </details>)}</div>
-      </section>
-
-      <section className="landing-final landing-width" aria-labelledby="final-heading" data-scroll-reveal>
-        <h2 id="final-heading" className="landing-heading-3">Seu próximo arquivo começa aqui.</h2>
-        <Button type="button" size="large" variant="contained" onClick={() => setLoginOpen(true)}>
-          Acessar a mesa <ArrowRightIcon size={20} aria-hidden="true" />
-        </Button>
-      </section>
-    </main>
-
-    <footer className="landing-footer landing-width">
-      <a className="landing-brand" href="/"><StackIcon size={20} aria-hidden="true" /> Logo Vectorization</a>
-      <div className="landing-footer-links"><a href="#acesso">Condições de acesso</a><a href="#privacidade">Privacidade</a></div>
-    </footer>
-    {loginOpen && <LoginDialog close={closeLogin} />}
-  </div>;
+      <footer className="landing-footer landing-width">
+        <Link className="landing-brand" href="/">
+          <StackIcon size={18} aria-hidden="true" /> {commonCopy.brandName}
+        </Link>
+        <div className="landing-footer-links">
+          <Link href="/termos">{commonCopy.footer.terms}</Link>
+          <Link href="/privacidade">{commonCopy.footer.privacy}</Link>
+          <Link href="/licencas">{commonCopy.footer.licenses}</Link>
+        </div>
+      </footer>
+    </div>
+  );
 }

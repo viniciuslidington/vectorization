@@ -7,7 +7,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from logo_vectorization._local_worker import worker_command
+from logo_vectorization._local_worker import run_worker_subprocess, worker_command
 from logo_vectorization.core import (
     ArtifactRef,
     Bounds,
@@ -129,7 +129,7 @@ class NativePdfExtractor:
                 TemporaryDirectory(prefix="logo-native-") as directory,
                 TemporaryFile() as output,
             ):
-                result = run(
+                result = run_worker_subprocess(
                     worker_command("logo_vectorization.extraction._worker"),
                     input=request + payload,
                     stdout=output,
@@ -139,7 +139,7 @@ class NativePdfExtractor:
                     timeout=min(
                         limits.max_document_seconds, limits.max_instance_seconds
                     ),
-                    check=False,
+                    fallback_run=run,
                 )
                 if result.returncode != 0:
                     raise NativeError(ErrorCode.EXTRACTION_FAILED)

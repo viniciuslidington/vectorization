@@ -58,7 +58,7 @@ O app shell (tudo em `/app/*`) tem: barra lateral recolhível (Início, Projetos
 ### UX-02: Camada de dados
 
 - `frontend/lib/api/`: o cliente gerado do OpenAPI, configurado com `credentials: "include"`, cabeçalho `X-CSRF-Token` e `Idempotency-Key` nas mutações que o exigem.
-- **Interceptor de sessão**: em `401 TOKEN_EXPIRED`, chama `POST /v2/auth/refresh` **uma única vez por vez** (single-flight compartilhado entre requests concorrentes e entre abas via `BroadcastChannel`) e repete a request original. Em `AUTH_REQUIRED` ou `SESSION_REVOKED`, limpa o cache e redireciona para `/entrar?voltar=<rota atual>`.
+- **Interceptor de sessão**: em `401 TOKEN_EXPIRED`, chama `POST /v2/auth/refresh` **uma única vez por vez** (single-flight compartilhado entre requests concorrentes e entre abas via `BroadcastChannel`) e repete a request original. O mesmo vale para `AUTH_REQUIRED`, porque o navegador descarta o cookie de acesso expirado e a API deixa de responder `TOKEN_EXPIRED`. Se o refresh falhar, ou em `SESSION_REVOKED`, limpa o cache e redireciona para `/entrar?voltar=<rota atual>`.
 - **Mensagens de erro**: a tabela de códigos para texto sai de `lib/api.ts` e vai para `frontend/content/errors.pt-BR.ts`, com tipos que obrigam a cobrir todo código do OpenAPI.
 - Hooks por domínio: `useSession`, `useProjects`, `useDocument`, `useSelection`, `useJob` (polling com backoff, SPEC-16 PROC-06), `useAssets`, `useExport` e `useUsage`.
 
