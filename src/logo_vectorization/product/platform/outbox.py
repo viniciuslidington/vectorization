@@ -19,6 +19,10 @@ from .observability import get_product_logger, log_structured
 
 OutboxHandler = Callable[[dict[str, Any]], None]
 
+# Far longer than one delivery takes; each event renews its claim before running.
+CLAIM_TTL = timedelta(minutes=5)
+RECOVERY_INTERVAL_SECONDS = 60.0
+
 
 def enqueue_outbox_event(
     conn: psycopg.Connection[Any],
@@ -62,12 +66,18 @@ class OutboxProcessor:
         self._clock = clock or SystemClock()
         self._logger = logger or get_product_logger()
         self._handlers: dict[str, OutboxHandler] = {}
+        self._next_recovery_at = 0.0
 
     def register(self, topic: str, handler: OutboxHandler) -> None:
         self._handlers[topic] = handler
 
     def process_batch(self, *, limit: int = 20) -> int:
         """Claim and execute up to `limit` due outbox events. Returns processed count."""
+        monotonic_now = self._clock.monotonic()
+        if monotonic_now >= self._next_recovery_at:
+            self._recover_abandoned()
+            self._next_recovery_at = monotonic_now + RECOVERY_INTERVAL_SECONDS
+
         now = self._clock.now()
         with self._db.transaction() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
@@ -101,6 +111,8 @@ class OutboxProcessor:
             payload: dict[str, Any] = dict(row["payload"] or {})
             attempts = int(row["attempts"]) + 1
             max_attempts = int(row["max_attempts"])
+            if not self._start_attempt(event_id, claimed_at=now, attempts=attempts):
+                continue
             handler = self._handlers.get(topic)
             if handler is None:
                 self._mark_failed(
@@ -141,6 +153,47 @@ class OutboxProcessor:
                 )
             processed += 1
         return processed
+
+    def _recover_abandoned(self) -> None:
+        """Release events whose worker stopped before finishing them."""
+        with self._db.transaction() as conn:
+            recovered = conn.execute(
+                """
+                UPDATE outbox
+                SET status = CASE
+                        WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending'
+                    END,
+                    locked_at = NULL,
+                    last_error = 'WorkerLost'
+                WHERE status = 'processing' AND locked_at <= %s
+                """,
+                (self._clock.now() - CLAIM_TTL,),
+            ).rowcount
+        if recovered:
+            log_structured(
+                self._logger,
+                logging.WARNING,
+                "outbox.recovered",
+                count=recovered,
+            )
+
+    def _start_attempt(
+        self, event_id: UUID, *, claimed_at: datetime, attempts: int
+    ) -> bool:
+        """Renew the claim and count the attempt, unless another worker took over.
+
+        Counting first keeps an event that kills its worker from retrying forever.
+        """
+        with self._db.transaction() as conn:
+            renewed = conn.execute(
+                """
+                UPDATE outbox
+                SET locked_at = %s, attempts = %s
+                WHERE id = %s AND status = 'processing' AND locked_at = %s
+                """,
+                (self._clock.now(), attempts, event_id, claimed_at),
+            ).rowcount
+        return renewed == 1
 
     def _mark_sent(self, event_id: UUID) -> None:
         now = self._clock.now()

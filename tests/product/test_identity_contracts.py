@@ -22,7 +22,13 @@ from logo_vectorization.product.identity.models import User
 from logo_vectorization.product.identity.service import require_verified_user
 from logo_vectorization.product.migrations import upgrade
 from logo_vectorization.product.platform.clock import FrozenClock
+from logo_vectorization.product.platform.db import DatabasePool
 from logo_vectorization.product.platform.errors import ERROR_CODES_BY_NAME, ERROR_TABLE
+from logo_vectorization.product.platform.outbox import (
+    CLAIM_TTL,
+    OutboxProcessor,
+    enqueue_outbox_event,
+)
 from logo_vectorization.product.settings import ProductSettings
 from logo_vectorization.product.worker import create_worker
 
@@ -520,6 +526,72 @@ def test_signup_modes_resend_cap_and_admin_disable_user(
             )
     finally:
         worker.close()
+
+
+def test_outbox_events_survive_a_stopped_worker(isolated_db: str) -> None:
+    class WorkerStopped(BaseException):
+        pass
+
+    clock = FrozenClock()
+    db = DatabasePool(isolated_db, min_size=1, max_size=2)
+    delivered: list[str] = []
+
+    def handler(payload: dict[str, object]) -> None:
+        name = str(payload["name"])
+        if name == "deadly":
+            raise WorkerStopped
+        if name.startswith("slow"):
+            clock.advance(CLAIM_TTL.total_seconds() * 0.6)
+        if name == "slow 2":
+            # Only the waiting event outlived its claim; another worker sends it
+            assert start_worker().process_batch() == 1
+        delivered.append(name)
+
+    def start_worker() -> OutboxProcessor:
+        processor = OutboxProcessor(db, clock=clock)
+        processor.register("test", handler)
+        return processor
+
+    def enqueue(*names: str) -> None:
+        for name in names:
+            with db.transaction() as conn:
+                enqueue_outbox_event(
+                    conn, topic="test", payload={"name": name}, clock=clock
+                )
+            clock.advance(0.001)
+
+    def rows() -> list[tuple[str, int]]:
+        with db.connect() as conn:
+            return conn.execute(
+                "SELECT status, attempts FROM outbox ORDER BY created_at"
+            ).fetchall()
+
+    try:
+        enqueue("deadly", "second")
+        with pytest.raises(WorkerStopped):
+            start_worker().process_batch()
+        assert rows() == [("processing", 1), ("processing", 0)]
+
+        # A restarted worker leaves a recent claim alone: its owner may be alive
+        assert start_worker().process_batch() == 0
+
+        # Expired claims are retried until the event that kills workers runs out
+        for attempt in range(2, 6):
+            clock.advance(CLAIM_TTL.total_seconds())
+            with pytest.raises(WorkerStopped):
+                start_worker().process_batch()
+            assert rows()[0] == ("processing", attempt)
+        clock.advance(CLAIM_TTL.total_seconds())
+        assert start_worker().process_batch() == 1
+        assert rows() == [("failed", 5), ("sent", 1)]
+        assert delivered == ["second"]
+
+        delivered.clear()
+        enqueue("slow 1", "slow 2", "waiting")
+        assert start_worker().process_batch() == 2
+        assert delivered == ["slow 1", "waiting", "slow 2"]
+    finally:
+        db.close()
 
 
 def test_register_terms_accepted_and_version_contract(
