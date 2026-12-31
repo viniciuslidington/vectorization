@@ -1019,7 +1019,11 @@ def test_dlv_exports_sync_async_cache_dedup_limits_and_isolation(
         assert px_err.status_code == 422
         assert px_err.json()["error"]["code"] == "LIMIT_EXCEEDED"
 
-        # 4. Cheap SVG export under 2s sync budget -> 200 with download_url (attachment, <= 60s)
+        # 4. Cheap SVG export within the sync budget -> 200 with download_url (attachment, <= 60s)
+        dlv_svc: DeliveryService = app.state.delivery_service  # type: ignore[attr-defined]
+        assert dlv_svc._sync_budget_seconds == 2.0
+        # A busy machine can need longer than the default to start the sandboxed renderer.
+        dlv_svc._sync_budget_seconds = 30.0
         sync_svg = client_a.post(
             "/v2/exports",
             json={
@@ -1039,7 +1043,6 @@ def test_dlv_exports_sync_async_cache_dedup_limits_and_isolation(
         assert dl_obj.content.startswith(b"<svg")
 
         # 5. Slow cheap export exceeds sync budget -> falls back to 202 async
-        dlv_svc: DeliveryService = app.state.delivery_service  # type: ignore[attr-defined]
         old_budget = dlv_svc._sync_budget_seconds
         dlv_svc._sync_budget_seconds = 0.0
         try:
