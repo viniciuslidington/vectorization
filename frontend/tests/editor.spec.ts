@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { DocumentDetailView, SelectionV2 } from "../lib/api";
+import type { DocumentDetailView, JobDetailView, SelectionV2 } from "../lib/api";
 import { signUpViaUi, startV2TestStack, type V2TestStack } from "./v2-server-helper";
 
 const testDatabaseUrl = process.env.VECTORIZATION_TEST_DATABASE_URL?.trim();
@@ -437,4 +437,39 @@ test("16. starts clean after sending an archived document again from its results
   await expect(page.getByRole("button", { name: "Vetorizar" })).toBeEnabled();
   await expect(page.getByRole("region", { name: "Resultados" })).toHaveCount(0);
   await expect(page).not.toHaveURL(/job=/);
+});
+
+test("17. recovers only the chosen logo and lists the job in the project history", async ({ page }) => {
+  test.setTimeout(60_000);
+  await authenticateFreshUser(page, "c");
+  const original = await openFixture(page);
+
+  // Report the first logo of the batch as failed
+  let failFirst = true;
+  await page.route(/\/v2\/jobs\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    if (!failFirst || response.status() !== 200) return route.fulfill({ response });
+    const job = (await response.json()) as JobDetailView;
+    if (job.regions[0]) job.regions[0] = { ...job.regions[0], status: "failed", asset_id: null };
+    await route.fulfill({ response, json: job });
+  });
+  await page.getByRole("button", { name: "Vetorizar" }).click();
+  await expect(page.getByRole("button", { name: "Manter fundo" })).toHaveCount(1, { timeout: 30_000 });
+
+  failFirst = false;
+  const saving = page.waitForResponse((res) => res.request().method() === "PUT" && res.url().endsWith("/selection"));
+  const creating = page.waitForResponse(
+    (res) => res.request().method() === "POST" && new URL(res.url()).pathname === "/v2/jobs",
+  );
+  await page.getByRole("button", { name: "Manter fundo" }).click();
+  const saved = (await (await saving).json()) as SelectionV2;
+  expect(saved.regions.map((r) => r.enabled)).toEqual([true, false, false, false]);
+  expect(((await (await creating).json()) as JobDetailView).total).toBe(1);
+  await expect(page.getByText("1 de 1 regiões aprovadas")).toBeVisible({ timeout: 30_000 });
+
+  await page.goto(`${stack.origin}/app/projeto?id=${original.project_id}`);
+  await expect(page.getByText("4 de 4 regiões")).toBeVisible();
+  await expect(page.getByText("1 de 1 regiões")).toBeVisible();
+  await page.getByRole("link", { name: "Ver no editor" }).last().click();
+  await expect(page.getByText("4 de 4 regiões aprovadas")).toBeVisible();
 });

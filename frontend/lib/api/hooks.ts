@@ -294,6 +294,7 @@ export function useCreateJob() {
       jobPollStartCache.set(job.id, Date.now());
       queryClient.setQueryData(["v2", "job", job.id], job);
       void queryClient.invalidateQueries({ queryKey: ["v2", "usage"] });
+      void queryClient.invalidateQueries({ queryKey: ["v2", "project"] });
     },
   });
 }

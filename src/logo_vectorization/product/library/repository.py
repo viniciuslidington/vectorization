@@ -13,7 +13,7 @@ import psycopg
 
 from ..platform.db import fetch_all_dicts, fetch_one_dict
 from ..platform.errors import AppError
-from .models import DocumentStatus
+from .models import DocumentStatus, JobSummary
 
 
 @dataclass(frozen=True)
@@ -614,6 +614,33 @@ class LibraryRepository:
             (project_id, owner_id),
         )
         return [_to_document_row(r) for r in rows]
+
+    def list_jobs_for_project(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        owner_id: UUID,
+        project_id: UUID,
+        limit: int,
+    ) -> list[JobSummary]:
+        """Latest processing jobs of the project's documents, newest first."""
+        rows = fetch_all_dicts(
+            conn,
+            """
+            SELECT j.id, j.document_id, j.kind, j.status, j.total, j.finished,
+                   j.stage, j.error_code, j.error_message, j.created_at, j.finished_at
+            FROM jobs j
+            JOIN documents d ON d.id = j.document_id
+            WHERE d.project_id = %s
+              AND d.owner_id = %s
+              AND d.deleted_at IS NULL
+              AND j.kind = 'process'
+            ORDER BY j.created_at DESC, j.id DESC
+            LIMIT %s
+            """,
+            (project_id, owner_id, limit),
+        )
+        return [JobSummary.model_validate(row) for row in rows]
 
     def touch_document_access(
         self, conn: psycopg.Connection[Any], document_id: UUID, now: datetime

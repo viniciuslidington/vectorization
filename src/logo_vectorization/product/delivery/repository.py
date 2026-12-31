@@ -97,6 +97,21 @@ class DeliveryRepository:
             (f"{owner_id}:{export_key}",),
         )
 
+    def lock_owner_request(
+        self,
+        conn: psycopg.Connection[Any],
+        owner_id: UUID,
+        *,
+        idempotency_key: str,
+        export_key: str,
+    ) -> None:
+        """Serialize requests that share an idempotency key or the same output.
+
+        The idempotency key always comes first, so two requests cannot deadlock.
+        """
+        self.lock_owner_export_key(conn, owner_id, f"idempotency:{idempotency_key}")
+        self.lock_owner_export_key(conn, owner_id, export_key)
+
     def get_by_idempotency(
         self,
         conn: psycopg.Connection[Any],

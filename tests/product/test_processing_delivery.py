@@ -8,6 +8,7 @@ import re
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -27,9 +28,12 @@ from logo_vectorization._local_worker import (
 )
 from logo_vectorization.core import ErrorCode, Issue, Scope, Stage, StageError
 from logo_vectorization.product.api import create_app
+from logo_vectorization.product.delivery.models import ExportCreateRequest
 from logo_vectorization.product.delivery.service import DeliveryService
+from logo_vectorization.product.identity.models import User
 from logo_vectorization.product.migrations import upgrade
 from logo_vectorization.product.platform.clock import FrozenClock
+from logo_vectorization.product.platform.errors import AppError
 from logo_vectorization.product.platform.observability import ProductMetrics
 from logo_vectorization.product.processing.runner import (
     ProcessedRegionResult,
@@ -374,6 +378,15 @@ def test_proc_api_contracts_idempotency_etag_pagination_quotas_and_isolation(
         )
         assert p2.status_code == 200
         assert len(p2.json()["items"]) == 2
+
+        # The project shows the same history, newest first
+        project = client_a.get(f"/v2/projects/{doc_a['project_id']}").json()
+        history = client_a.get(f"/v2/jobs?document_id={doc_a_id}&limit=100").json()
+        assert [j["id"] for j in project["jobs"]] == [j["id"] for j in history["items"]]
+        assert len(project["jobs"]) == 5
+        assert project["last_job"] == project["jobs"][0]
+        assert project["jobs"][-1]["id"] == job_id
+        assert project["jobs"][-1]["document_id"] == doc_a_id
 
         # Run 1 job -> ETag changes
         assert worker.processing_worker.tick() is True
@@ -1293,6 +1306,84 @@ def test_export_record_ends_with_its_queue_job(
         assert client.get(f"/v2/exports/{retry_id}").json()["status"] == "completed"
     finally:
         worker.close()
+        client.__exit__(None, None, None)
+
+
+def test_dlv_overlapping_exports_with_one_idempotency_key(
+    isolated_db: str, tmp_path: Path
+) -> None:
+    """Requests that render at the same time end in one export, never in an error."""
+    clock = FrozenClock(datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC))
+    mail_dir = tmp_path / "mail"
+    blobs = MemoryBlobStore(
+        clock=clock, signing_secret=b"delivery-secret-32-bytes-0000003"
+    )
+    settings = _make_settings(isolated_db, mail_dir)
+    app = create_app(settings=settings, clock=clock, blob_store=blobs)
+    client, uid, csrf = _signup_client(
+        app, mail_dir, "overlap@example.com", verify=True, clock=clock
+    )
+    service: DeliveryService = app.state.delivery_service  # type: ignore[attr-defined]
+    user = User(id=uid, email_verified=True, token_version=0)
+    try:
+        _, doc = _upload_doc(client, csrf, _four_logos_pdf(), "a.pdf")
+        asset = app.state.library_service.create_asset(  # type: ignore[attr-defined]
+            user=user,
+            project_id=UUID(str(doc["project_id"])),
+            document_id=UUID(str(doc["id"])),
+            svg_bytes=b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>',
+            strategy="native_extraction",
+        )
+
+        def overlap(key: str, widths: tuple[int, int], render_s: float) -> list[Any]:
+            both_rendering = threading.Barrier(2, timeout=10)
+
+            def render(**_: Any) -> bytes:
+                both_rendering.wait()
+                time.sleep(render_s)
+                return b"<svg/>"
+
+            service._render_bytes = render  # type: ignore[method-assign]
+
+            def export(width: int) -> Any:
+                request = ExportCreateRequest.model_validate(
+                    {
+                        "asset_id": str(asset.id),
+                        "format": "svg",
+                        "layout": {"width_mm": width, "height_mm": 50, "margin_mm": 5},
+                    }
+                )
+                try:
+                    view, completed = service.create_export(
+                        user=user, request=request, idempotency_key=key
+                    )
+                    return view.export_id, completed
+                except AppError as error:
+                    return error.code
+
+            with ThreadPoolExecutor(2) as pool:
+                return list(pool.map(export, widths))
+
+        # Both renders finish within the budget
+        service._sync_budget_seconds = 30.0
+        first, second = overlap("overlap-sync", (50, 50), 0)
+        assert first == second
+        assert first[1] is True
+
+        # The same key for two different requests is a conflict
+        results = overlap("overlap-conflict", (60, 70), 0)
+        assert results.count("IDEMPOTENCY_CONFLICT") == 1
+
+        # Both renders exceed the budget and fall back to the queue
+        service._sync_budget_seconds = 0.5
+        first, second = overlap("overlap-queue", (80, 80), 1.0)
+        assert first == second
+        assert first[1] is False
+
+        with psycopg.connect(isolated_db) as conn:
+            count = conn.execute("SELECT count(*) FROM exports").fetchone()
+        assert count == (3,)
+    finally:
         client.__exit__(None, None, None)
 
 

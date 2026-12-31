@@ -210,8 +210,17 @@ function EditorWorkspace({ docId }: { docId: string | null }) {
 
   async function handleRecoverBackground(regionId: string, background: Background) {
     if (!documentQuery.data) return;
+    // A job opened from the history can have regions that were edited since.
+    if (!draft.regions.some((r) => r.id === regionId)) {
+      showToast({
+        message: "A seleção mudou depois deste processamento. Volte aos ajustes para reprocessar este logo.",
+        severity: "warning",
+      });
+      return;
+    }
+    // Every enabled region is processed and counted, so only this one stays enabled.
     const updated = draft.regions.map((r) =>
-      r.id === regionId ? { ...r, background, enabled: true } : r,
+      r.id === regionId ? { ...r, background, enabled: true } : { ...r, enabled: false },
     );
     try {
       const saved = await draft.saveSelection(updated);
@@ -221,7 +230,13 @@ function EditorWorkspace({ docId }: { docId: string | null }) {
       });
       dispatch({ type: "SHOW_EDITING" });
       setActiveJobId(createdJob.id);
-      updateUrlParams({ job: createdJob.id, regiao: regionId });
+      updateUrlParams({ job: createdJob.id, regiao: saved.regions.find((r) => r.enabled)?.id });
+      if (draft.enabledCount > 1) {
+        showToast({
+          message: "Reprocessando só este logo. Os já aprovados continuam na biblioteca.",
+          severity: "info",
+        });
+      }
     } catch (cause) {
       showToast({
         message: cause instanceof V2ApiError ? cause.message : "Não foi possível reprocessar a região.",

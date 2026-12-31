@@ -72,6 +72,7 @@ _REGIONS_ADAPTER = TypeAdapter(tuple[RegionV2, ...])
 
 SOFT_DELETE_GRACE = timedelta(hours=24)
 UNVERIFIED_SOURCE_RETENTION = timedelta(hours=24)
+MAX_PROJECT_JOBS = 50
 DIRECT_UPLOAD_PRESIGN_TTL_SECONDS = 600
 PENDING_UPLOAD_PURGE_GRACE = timedelta(hours=24)
 
@@ -156,6 +157,9 @@ class LibraryService:
             assets, _ = self._repo.list_assets(
                 conn, owner_id=user.id, project_id=project_id, cursor=None, limit=100
             )
+            jobs = self._repo.list_jobs_for_project(
+                conn, owner_id=user.id, project_id=project_id, limit=MAX_PROJECT_JOBS
+            )
             verified = self._repo.is_user_email_verified(conn, user.id)
         limits = self._entitlements.limits_for(user.id)
         retention_delta = (
@@ -176,8 +180,8 @@ class LibraryService:
                 for doc in docs
             ),
             assets=tuple(_to_asset_summary(a) for a in assets),
-            jobs=(),
-            last_job=None,
+            jobs=tuple(jobs),
+            last_job=jobs[0] if jobs else None,
         )
 
     def update_project(

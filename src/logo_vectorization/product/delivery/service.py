@@ -106,16 +106,8 @@ class DeliveryService:
 
         # 1. Exact Idempotency-Key check
         with self._db.connect() as conn:
-            existing = self._repo.get_by_idempotency(
-                conn, owner_id=user.id, idempotency_key=clean_key
-            )
+            existing = self._find_repeated(conn, user.id, clean_key, request_hash)
         if existing is not None:
-            if existing.request_hash != request_hash:
-                raise AppError(
-                    409,
-                    "IDEMPOTENCY_CONFLICT",
-                    "Esta chave de idempotência pertence a outra requisição de exportação.",
-                )
             return self._view_for_row(existing), existing.status == "completed"
 
         # 2. Enforce email verification & plan DPI/pixel limits (DLV-04)
@@ -174,18 +166,12 @@ class DeliveryService:
 
         # 4. Cache lookup & in-flight deduplication under per-owner+export_key advisory lock
         with self._db.transaction() as conn:
-            self._repo.lock_owner_export_key(conn, user.id, export_key)
-
-            existing = self._repo.get_by_idempotency(
-                conn, owner_id=user.id, idempotency_key=clean_key
+            self._repo.lock_owner_request(
+                conn, user.id, idempotency_key=clean_key, export_key=export_key
             )
+
+            existing = self._find_repeated(conn, user.id, clean_key, request_hash)
             if existing is not None:
-                if existing.request_hash != request_hash:
-                    raise AppError(
-                        409,
-                        "IDEMPOTENCY_CONFLICT",
-                        "Esta chave de idempotência pertence a outra requisição de exportação.",
-                    )
                 return self._view_for_row(existing), existing.status == "completed"
 
             cache_hit = self._repo.get_valid_cache_entry(
@@ -276,7 +262,13 @@ class DeliveryService:
         if rendered_bytes is None:
             # Exceeded sync budget -> fall back to async queue (202)
             with self._db.transaction() as conn:
-                self._repo.lock_owner_export_key(conn, user.id, export_key)
+                self._repo.lock_owner_request(
+                    conn, user.id, idempotency_key=clean_key, export_key=export_key
+                )
+                # The same request may have finished while this one was rendering.
+                existing = self._find_repeated(conn, user.id, clean_key, request_hash)
+                if existing is not None:
+                    return self._view_for_row(existing), existing.status == "completed"
                 inflight = self._repo.get_inflight_by_key(
                     conn, owner_id=user.id, export_key=export_key
                 )
@@ -308,7 +300,12 @@ class DeliveryService:
         done_now = self._clock.now()
         expires_at = done_now + timedelta(days=EXPORT_CACHE_TTL_DAYS)
         with self._db.transaction() as conn:
-            self._repo.lock_owner_export_key(conn, user.id, export_key)
+            self._repo.lock_owner_request(
+                conn, user.id, idempotency_key=clean_key, export_key=export_key
+            )
+            existing = self._find_repeated(conn, user.id, clean_key, request_hash)
+            if existing is not None:
+                return self._view_for_row(existing), existing.status == "completed"
             self._repo.upsert_cache_entry(
                 conn,
                 owner_id=user.id,
@@ -356,6 +353,21 @@ class DeliveryService:
             seconds=monotonic() - started_mono,
         )
         return self._view_for_row(row), True
+
+    def _find_repeated(
+        self, conn: Any, owner_id: UUID, idempotency_key: str, request_hash: str
+    ) -> ExportRow | None:
+        """Return the export this key already created; reject it for another request."""
+        existing = self._repo.get_by_idempotency(
+            conn, owner_id=owner_id, idempotency_key=idempotency_key
+        )
+        if existing is not None and existing.request_hash != request_hash:
+            raise AppError(
+                409,
+                "IDEMPOTENCY_CONFLICT",
+                "Esta chave de idempotência pertence a outra requisição de exportação.",
+            )
+        return existing
 
     def get_export(self, *, user: User, export_id: UUID) -> ExportView:
         """Return export status and fresh <=60s signed attachment URL after ownership check."""
