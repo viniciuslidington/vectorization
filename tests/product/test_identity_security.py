@@ -572,21 +572,21 @@ def test_google_oidc_failures_and_all_four_linking_rows(
             follow_redirects=False,
         )
         assert bad_state.status_code == 302
-        assert bad_state.headers["location"] == "/entrar?erro=google"
+        assert bad_state.headers["location"] == f"{APP_ORIGIN}/entrar?erro=google"
         assert "__Host-vz_at" not in _cookie_headers(bad_state)
 
         # Divergent nonce -> /entrar?erro=google
         behavior.nonce_override = "divergent-nonce"
         bad_nonce = _run_oidc(client)
         assert bad_nonce.status_code == 302
-        assert bad_nonce.headers["location"] == "/entrar?erro=google"
+        assert bad_nonce.headers["location"] == f"{APP_ORIGIN}/entrar?erro=google"
         behavior.nonce_override = None
 
         # email_verified=false -> /entrar?erro=google
         behavior.email_verified = False
         unverified_oidc = _run_oidc(client)
         assert unverified_oidc.status_code == 302
-        assert unverified_oidc.headers["location"] == "/entrar?erro=google"
+        assert unverified_oidc.headers["location"] == f"{APP_ORIGIN}/entrar?erro=google"
         behavior.email_verified = True
 
         # Row 2: new user via Google -> created verified without password; unlink forbidden
@@ -594,7 +594,7 @@ def test_google_oidc_failures_and_all_four_linking_rows(
         behavior.email = "new.google@example.com"
         ok_new = _run_oidc(client, return_to="/app/projetos")
         assert ok_new.status_code == 302
-        assert ok_new.headers["location"] == "/app/projetos"
+        assert ok_new.headers["location"] == f"{APP_ORIGIN}/app/projetos"
         me_new = client.get("/v2/me").json()
         assert me_new["email"] == "new.google@example.com"
         assert me_new["email_verified"] is True
@@ -612,7 +612,7 @@ def test_google_oidc_failures_and_all_four_linking_rows(
         client.cookies.clear()
         ok_existing_link = _run_oidc(client, return_to="https://evil.test")
         assert ok_existing_link.status_code == 302
-        assert ok_existing_link.headers["location"] == "/app"
+        assert ok_existing_link.headers["location"] == f"{APP_ORIGIN}/app"
         assert client.get("/v2/me").json()["id"] == me_new["id"]
 
     # Row 3: existing VERIFIED email/password user -> auto-links Google & keeps password
@@ -637,7 +637,7 @@ def test_google_oidc_failures_and_all_four_linking_rows(
         behavior.email = "verified.pw@example.com"
         linked_v = _run_oidc(client_v)
         assert linked_v.status_code == 302
-        assert linked_v.headers["location"] == "/app"
+        assert linked_v.headers["location"] == f"{APP_ORIGIN}/app"
         me_v = client_v.get("/v2/me").json()
         assert me_v["id"] == uid_v
         assert me_v["has_password"] is True

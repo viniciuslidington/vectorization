@@ -230,7 +230,12 @@ def create_app(
     )
 
     if identity_service is not None:
-        app.include_router(build_identity_router(identity_service))
+        app.include_router(
+            build_identity_router(
+                identity_service,
+                frontend_url=effective_settings.effective_frontend_url,
+            )
+        )
     if entitlements_service is not None:
         app.include_router(build_entitlements_router(entitlements_service))
     if library_service is not None:

@@ -103,8 +103,11 @@ def _clear_oauth_cookie(response: Response) -> None:
     )
 
 
-def build_identity_router(service: IdentityService) -> APIRouter:
-    """Build the /v2/auth/* and /v2/me* router bound to `service`."""
+def build_identity_router(service: IdentityService, *, frontend_url: str) -> APIRouter:
+    """Build the /v2/auth/* and /v2/me* router bound to `service`.
+
+    `frontend_url` is where Google sign-in returns, as the API can have its own origin.
+    """
     router = APIRouter(
         prefix="/v2",
         responses={
@@ -335,7 +338,9 @@ def build_identity_router(service: IdentityService) -> APIRouter:
             client_ip=extract_client_ip(request),
             user_agent=request.headers.get("user-agent", ""),
         )
-        response = RedirectResponse(url=result.redirect_to, status_code=302)
+        response = RedirectResponse(
+            url=f"{frontend_url}{result.redirect_to}", status_code=302
+        )
         _clear_oauth_cookie(response)
         if result.tokens is not None:
             request.state.pseudonym_user_id = service.pseudonym(result.tokens.user.id)
