@@ -139,6 +139,22 @@ class ProcessingRepository:
         ).fetchone()
         return int(row[0]) if row is not None else 0
 
+    def count_pending_regions_for_owner(
+        self, conn: psycopg.Connection[Any], owner_id: UUID
+    ) -> int:
+        """Regions of unfinished `process` jobs that are not metered as usage yet."""
+        row = conn.execute(
+            """
+            SELECT COALESCE(sum(total - finished), 0)
+            FROM jobs
+            WHERE owner_id = %s
+              AND kind = 'process'
+              AND status IN ('queued', 'running')
+            """,
+            (owner_id,),
+        ).fetchone()
+        return int(row[0]) if row is not None else 0
+
     def get_job_by_idempotency(
         self,
         conn: psycopg.Connection[Any],

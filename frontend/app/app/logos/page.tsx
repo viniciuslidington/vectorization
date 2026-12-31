@@ -1,5 +1,6 @@
 "use client";
 
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -10,6 +11,7 @@ import { useState } from "react";
 import { appCopy } from "../../../content/app.pt-BR";
 import { ExportDrawer } from "../../../features/editor/areas/export-drawer";
 import type { ExportTarget } from "../../../features/editor/areas/export-drawer";
+import { resolveApiMediaUrl } from "../../../features/editor/media-url";
 import { useEditorMode } from "../../../features/editor/state/preferences";
 import { useAssets, useProjects } from "../../../lib/api/hooks";
 import { EmptyState, LogoTile, PageHeader } from "../../../ui";
@@ -25,7 +27,7 @@ export default function LogosPage() {
   });
 
   const projectNames = new Map((projects.data?.items ?? []).map((p) => [p.id, p.name]));
-  const items = assets.data?.items ?? [];
+  const items = assets.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <div className="ui-stack">
@@ -62,7 +64,7 @@ export default function LogosPage() {
             <LogoTile
               key={asset.id}
               name={asset.name}
-              previewUrl={asset.preview_url}
+              previewUrl={resolveApiMediaUrl(asset.preview_url) ?? ""}
               subtitle={projectNames.get(asset.project_id) ?? (isAdvanced ? asset.strategy : undefined)}
               onExport={() =>
                 setExportTarget({
@@ -88,6 +90,20 @@ export default function LogosPage() {
           }
         />
       )}
+
+      {assets.isFetchNextPageError ? (
+        <Alert severity="error">{appCopy.logos.loadMoreError}</Alert>
+      ) : null}
+      {assets.hasNextPage ? (
+        <Button
+          variant="outlined"
+          loading={assets.isFetchingNextPage}
+          onClick={() => void assets.fetchNextPage()}
+          sx={{ justifySelf: "center" }}
+        >
+          {appCopy.logos.loadMore}
+        </Button>
+      ) : null}
 
       <ExportDrawer
         open={Boolean(exportTarget)}

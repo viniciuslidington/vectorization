@@ -83,3 +83,52 @@ test("covers /app first-use sample upload, /app/projetos CRUD with 10s undo, /ap
   await page.goto(`${stack.origin}/mesa`);
   await expect(page).toHaveURL(/\/app\/editor/);
 });
+
+test("loads every page of the saved-logo library", async ({ page }) => {
+  await signUpViaUi(page, stack.origin, `pages-${randomUUID()}@grafica.example`, "senha-segura-10", "Ana Gráfica");
+
+  const total = 30;
+  const asset = (index: number) => ({
+    id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    project_id: "00000000-0000-4000-8000-999999999999",
+    name: `Logo ${index}`,
+    strategy: "native_vector",
+    svg_bytes: 100,
+    sha256: "0".repeat(64),
+    created_at: "2026-12-01T00:00:00Z",
+    preview_url: `/v2/assets/${index}/preview`,
+    svg_url: `/v2/assets/${index}/svg`,
+  });
+  let failNextPage = true;
+  await page.route(/\/v2\/assets(\?|$)/, async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor && failNextPage) {
+      failNextPage = false;
+      await route.fulfill({ status: 422, json: { error: { code: "INVALID_REQUEST", message: "x" } } });
+      return;
+    }
+    const start = Number(cursor ?? 0);
+    const end = Math.min(start + 24, total);
+    await route.fulfill({
+      json: {
+        items: Array.from({ length: end - start }, (_, offset) => asset(start + offset)),
+        next_cursor: end < total ? String(end) : null,
+      },
+    });
+  });
+
+  await page.goto(`${stack.origin}/app/logos`);
+  const tiles = page.getByRole("article");
+  const loadMore = page.getByRole("button", { name: "Carregar mais logos" });
+  await expect(tiles).toHaveCount(24);
+
+  // A failed page keeps the loaded logos and can be retried.
+  await loadMore.click();
+  await expect(page.getByText("Não foi possível carregar mais logos.")).toBeVisible();
+  await expect(tiles).toHaveCount(24);
+
+  await loadMore.click();
+  await expect(tiles).toHaveCount(total);
+  await expect(loadMore).toBeHidden();
+  await assertNoSeriousA11yViolations(page, "/app/logos with 30 logos");
+});

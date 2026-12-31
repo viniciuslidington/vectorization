@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBaseUrl, apiClient, createIdempotencyKey, getCsrfToken, toV2ApiError, unwrapApiResult } from "./client";
 import { sessionQueryKey, useSession } from "./session";
 import type {
@@ -345,16 +345,17 @@ export function useJob(jobId: string | null, options?: { enabled?: boolean }) {
   });
 }
 
-export function useAssets(params?: { projectId?: string; cursor?: string; enabled?: boolean }) {
-  return useQuery<Paginated<AssetSummary>>({
-    queryKey: ["v2", "assets", params?.projectId ?? "", params?.cursor ?? ""],
-    queryFn: async () => {
+export function useAssets(params?: { projectId?: string }) {
+  return useInfiniteQuery({
+    queryKey: ["v2", "assets", params?.projectId ?? ""],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }): Promise<Paginated<AssetSummary>> => {
       const result = await apiClient.GET("/v2/assets", {
-        params: { query: { project_id: params?.projectId || undefined, cursor: params?.cursor } },
+        params: { query: { project_id: params?.projectId || undefined, cursor: pageParam } },
       });
       return unwrapApiResult(result);
     },
-    enabled: params?.enabled ?? true,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
   });
 }
 

@@ -10,6 +10,7 @@ import { Suspense, useRef, useState } from "react";
 import { appCopy } from "../../../content/app.pt-BR";
 import { ExportDrawer } from "../../../features/editor/areas/export-drawer";
 import type { ExportTarget } from "../../../features/editor/areas/export-drawer";
+import { resolveApiMediaUrl } from "../../../features/editor/media-url";
 import { useEditorMode } from "../../../features/editor/state/preferences";
 import { V2ApiError } from "../../../lib/api/client";
 import { useProject, useUploadDocument } from "../../../lib/api/hooks";
@@ -204,7 +205,7 @@ function ProjetoContent() {
               <LogoTile
                 key={asset.id}
                 name={asset.name}
-                previewUrl={asset.preview_url}
+                previewUrl={resolveApiMediaUrl(asset.preview_url) ?? ""}
                 subtitle={isAdvanced ? asset.strategy : undefined}
                 onExport={() =>
                   setExportTarget({

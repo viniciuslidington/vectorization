@@ -156,10 +156,14 @@ class ProcessingService:
                     f"Limite de {self._max_queued_per_user} jobs na fila atingido.",
                 )
 
+            # Read before the usage counter: a region that commits in between is then
+            # counted twice, never missed.
+            pending_regions = self._repo.count_pending_regions_for_owner(conn, user.id)
             self._entitlements.check(
                 user,
                 Action.CREATE_JOB,
                 quantity=enabled_count,
+                reserved=pending_regions,
                 conn=conn,
             )
 

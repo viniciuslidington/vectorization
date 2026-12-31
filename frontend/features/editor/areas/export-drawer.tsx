@@ -17,6 +17,7 @@ import type { ExportFormat, OutlineStyle, PrintDpi } from "../../../lib/api/type
 import { useToast } from "../../../ui";
 import "../results.css";
 import { downloadFromUrl } from "../export/download-url";
+import { resolveApiMediaUrl } from "../media-url";
 import {
   defaultPaper,
   isPrintDimension,
@@ -258,7 +259,7 @@ export function ExportDrawer({
             />
             {target?.previewUrl ? (
               <image
-                href={target.previewUrl}
+                href={resolveApiMediaUrl(target.previewUrl) ?? undefined}
                 x={previewMargin}
                 y={previewMargin}
                 width={Math.max(1, previewW - previewMargin * 2)}

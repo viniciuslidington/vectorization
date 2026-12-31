@@ -67,6 +67,8 @@ export const appCopy = {
     subtitle: "Biblioteca de marcas aprovadas prontas para exportar de novo sem reprocessar",
     filterLabel: "Filtrar por projeto",
     allProjects: "Todos os projetos",
+    loadMore: "Carregar mais logos",
+    loadMoreError: "Não foi possível carregar mais logos. Tente novamente.",
     emptyTitle: "Sua biblioteca de logos está vazia",
     emptyDescription: "Processe um documento e aprove regiões para reutilizar e exportar suas marcas aqui.",
     goHome: "Enviar um arquivo",

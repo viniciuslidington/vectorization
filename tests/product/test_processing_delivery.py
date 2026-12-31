@@ -422,6 +422,60 @@ def test_proc_api_contracts_idempotency_etag_pagination_quotas_and_isolation(
         client_b.__exit__(None, None, None)
 
 
+def test_proc_quota_reserves_regions_of_unfinished_jobs(
+    isolated_db: str, tmp_path: Path
+) -> None:
+    clock = FrozenClock(datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC))
+    mail_dir = tmp_path / "mail"
+    blobs = MemoryBlobStore(
+        clock=clock, signing_secret=b"reserve-secret-32-bytes-00000001"
+    )
+    settings = _make_settings(isolated_db, mail_dir)
+    app = create_app(settings=settings, clock=clock, blob_store=blobs)
+    worker = create_worker(settings, clock=clock, blob_store=blobs)
+    client, uid, csrf = _signup_client(app, mail_dir, "r@example.com", clock=clock)
+    try:
+        _, doc = _upload_doc(client, csrf, _four_logos_pdf(), "logos.pdf")
+        with psycopg.connect(isolated_db) as conn:
+            worker.entitlements.record_usage(
+                conn,
+                user_id=uid,
+                kind="region_processed",
+                quantity=42,
+                at=clock.now(),
+            )
+
+        def submit(key: str) -> Any:
+            return client.post(
+                "/v2/jobs",
+                json={"document_id": doc["id"]},
+                headers=_mut_headers(csrf, idempotency_key=key),
+            )
+
+        # 42 used + two queued jobs of 4 regions fill the 50; a third has no room.
+        first, second = submit("reserve-1"), submit("reserve-2")
+        assert (first.status_code, second.status_code) == (202, 202)
+        over = submit("reserve-3")
+        assert over.status_code == 402
+        assert over.json()["error"]["code"] == "QUOTA_EXCEEDED"
+        assert over.json()["error"]["used"] == 50
+
+        # Processing turns the reservation into usage without counting it twice.
+        assert worker.processing_worker.tick() is True
+        assert client.get("/v2/me/usage").json()["regions_used"] == 46
+        assert submit("reserve-3").status_code == 402
+
+        # Cancelling a queued job gives its regions back.
+        cancelled = client.post(
+            f"/v2/jobs/{second.json()['id']}/cancel", headers=_mut_headers(csrf)
+        )
+        assert cancelled.json()["status"] == "cancelled"
+        assert submit("reserve-3").status_code == 202
+    finally:
+        worker.close()
+        client.__exit__(None, None, None)
+
+
 def test_proc_worker_crash_recovery_resumes_and_stage_errors_and_atomic_tx(
     isolated_db: str, tmp_path: Path
 ) -> None:

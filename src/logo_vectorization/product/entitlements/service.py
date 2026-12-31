@@ -86,17 +86,29 @@ class StaticEntitlements:
         action: Action,
         *,
         quantity: int = 1,
+        reserved: int = 0,
         file_bytes: int = 0,
         conn: psycopg.Connection[Any] | None = None,
     ) -> None:
+        """Raise unless `quantity` fits next to past usage and `reserved` pending work."""
         if conn is not None:
             self._check_with_conn(
-                conn, user, action, quantity=quantity, file_bytes=file_bytes
+                conn,
+                user,
+                action,
+                quantity=quantity,
+                reserved=reserved,
+                file_bytes=file_bytes,
             )
             return
         with self._db.connect() as read_conn:
             self._check_with_conn(
-                read_conn, user, action, quantity=quantity, file_bytes=file_bytes
+                read_conn,
+                user,
+                action,
+                quantity=quantity,
+                reserved=reserved,
+                file_bytes=file_bytes,
             )
 
     def _check_with_conn(
@@ -106,6 +118,7 @@ class StaticEntitlements:
         action: Action,
         *,
         quantity: int,
+        reserved: int = 0,
         file_bytes: int,
     ) -> None:
         _, limits = self._limits_with_conn(conn, user.id)
@@ -139,6 +152,7 @@ class StaticEntitlements:
             used = self._repo.get_usage_counter(
                 conn, user_id=user.id, period=period, kind="region_processed"
             )
+            used += reserved
             if used + quantity > limits.monthly_regions:
                 raise AppError(
                     402,

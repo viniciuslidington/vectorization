@@ -70,6 +70,7 @@ class Entitlements(Protocol):
         action: Action,
         *,
         quantity: int = 1,
+        reserved: int = 0,
         file_bytes: int = 0,
     ) -> None:
         """Enforce limits/quotas for `action`, raising AppError on denial."""
