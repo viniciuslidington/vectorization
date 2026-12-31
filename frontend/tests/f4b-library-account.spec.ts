@@ -181,3 +181,33 @@ test("keeps an announced project deletion, and its undo, after leaving the page"
     await expect(page.getByText("Nenhum projeto")).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
 });
+
+test("loads every page of the project list and of a search", async ({ page }) => {
+  await signUpViaUi(page, stack.origin, `projects-${randomUUID()}@grafica.example`, "senha-segura-10", "Ana Gráfica");
+  const created = await page.evaluate(async () => {
+    const session = (await (await fetch("/v2/auth/session")).json()) as { csrf_token: string };
+    const statuses: number[] = [];
+    for (let index = 0; index < 50; index += 1) {
+      const response = await fetch("/v2/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
+        body: JSON.stringify({ name: `Cliente ${index}` }),
+      });
+      statuses.push(response.status);
+    }
+    return statuses;
+  });
+  expect(new Set(created)).toEqual(new Set([201]));
+
+  const cards = page.getByRole("article");
+  const loadMore = page.getByRole("button", { name: "Carregar mais projetos" });
+  for (const path of ["/app/projetos", "/app/projetos?q=Cliente"]) {
+    await page.goto(`${stack.origin}${path}`);
+    await expect(cards).toHaveCount(48);
+    await expect(page.getByText("Cliente 0", { exact: true })).toHaveCount(0);
+    await loadMore.click();
+    await expect(cards).toHaveCount(50);
+    await expect(page.getByText("Cliente 0", { exact: true })).toBeVisible();
+    await expect(loadMore).toBeHidden();
+  }
+});

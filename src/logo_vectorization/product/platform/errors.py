@@ -132,6 +132,11 @@ ERROR_TABLE: tuple[ErrorSpec, ...] = (
         503,
         "Não foi possível renderizar o contorno do logo.",
     ),
+    ErrorSpec(
+        "EXPORT_EXPIRED",
+        410,
+        "O arquivo exportado expirou e foi removido; exporte novamente.",
+    ),
     ErrorSpec("INTERNAL_ERROR", 500, "Erro interno inesperado."),
 )
 

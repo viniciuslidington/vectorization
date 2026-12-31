@@ -77,6 +77,14 @@ DIRECT_UPLOAD_PRESIGN_TTL_SECONDS = 600
 PENDING_UPLOAD_PURGE_GRACE = timedelta(hours=24)
 
 
+class _UploadAlreadyCompleted(Exception):
+    """Another request created the document for this upload first."""
+
+    def __init__(self, document_id: UUID) -> None:
+        super().__init__(document_id)
+        self.document_id = document_id
+
+
 class LibraryService:
     """Coordinates library persistence, object storage, quotas, and retention."""
 
@@ -320,20 +328,20 @@ class LibraryService:
         if existing_doc_id is not None:
             return self.get_document(user=user, document_id=existing_doc_id)
 
-        if not self._blobs.exists(upload_row.blob_key):
+        try:
+            data = self._blobs.get(upload_row.blob_key)
+        except BlobNotFoundError as exc:
+            # Completing the same upload in another request deletes this file.
+            with self._db.transaction() as conn:
+                latest = self._repo.get_upload_for_update(
+                    conn, owner_id=user.id, upload_id=upload_id
+                )
+            if latest is not None and latest.document_id is not None:
+                return self.get_document(user=user, document_id=latest.document_id)
             raise AppError(
                 422,
                 "UPLOAD_INCOMPLETE",
                 "O arquivo ainda não foi enviado para o armazenamento.",
-            )
-
-        try:
-            data = self._blobs.get(upload_row.blob_key)
-        except BlobNotFoundError as exc:
-            raise AppError(
-                422,
-                "UPLOAD_INCOMPLETE",
-                "O arquivo não foi encontrado no armazenamento.",
             ) from exc
 
         actual_sha256 = digest_bytes(data)
@@ -348,13 +356,16 @@ class LibraryService:
                 "Tamanho ou hash do arquivo enviado não confere com o informado.",
             )
 
-        doc_view = self._inspect_and_persist_document(
-            user=user,
-            project_id=upload_row.project_id,
-            data=data,
-            filename_display=upload_row.filename_display,
-            completed_upload_id=upload_row.id,
-        )
+        try:
+            doc_view = self._inspect_and_persist_document(
+                user=user,
+                project_id=upload_row.project_id,
+                data=data,
+                filename_display=upload_row.filename_display,
+                completed_upload_id=upload_row.id,
+            )
+        except _UploadAlreadyCompleted as done:
+            return self.get_document(user=user, document_id=done.document_id)
         self._blobs.delete_prefix(upload_row.blob_key)
         return doc_view
 
@@ -427,6 +438,15 @@ class LibraryService:
             ]
 
             with self._db.transaction() as conn:
+                if completed_upload_id is not None:
+                    # Overlapping requests both get here; the first one wins.
+                    upload_row = self._repo.get_upload_for_update(
+                        conn, owner_id=user.id, upload_id=completed_upload_id
+                    )
+                    if upload_row is None:
+                        raise AppError(404, "NOT_FOUND", "Envio não encontrado.")
+                    if upload_row.document_id is not None:
+                        raise _UploadAlreadyCompleted(upload_row.document_id)
                 doc_row = self._repo.create_document(
                     conn,
                     document_id=doc_id,

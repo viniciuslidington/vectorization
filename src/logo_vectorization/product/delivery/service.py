@@ -357,7 +357,10 @@ class DeliveryService:
     def _find_repeated(
         self, conn: Any, owner_id: UUID, idempotency_key: str, request_hash: str
     ) -> ExportRow | None:
-        """Return the export this key already created; reject it for another request."""
+        """Return the export this key already created.
+
+        A key used for another request, or whose file has expired, is rejected.
+        """
         existing = self._repo.get_by_idempotency(
             conn, owner_id=owner_id, idempotency_key=idempotency_key
         )
@@ -367,7 +370,22 @@ class DeliveryService:
                 "IDEMPOTENCY_CONFLICT",
                 "Esta chave de idempotência pertence a outra requisição de exportação.",
             )
+        if existing is not None:
+            self._require_file(existing)
         return existing
+
+    def _require_file(self, row: ExportRow) -> None:
+        """Export records outlive their file, which the cache purge deletes."""
+        if (
+            row.status == "completed"
+            and row.blob_key
+            and not self._blobs.exists(row.blob_key)
+        ):
+            raise AppError(
+                410,
+                "EXPORT_EXPIRED",
+                "O arquivo desta exportação expirou. Exporte novamente.",
+            )
 
     def get_export(self, *, user: User, export_id: UUID) -> ExportView:
         """Return export status and fresh <=60s signed attachment URL after ownership check."""
@@ -375,6 +393,7 @@ class DeliveryService:
             row = self._repo.get_export(conn, owner_id=user.id, export_id=export_id)
         if row is None:
             raise AppError(404, "NOT_FOUND", "Exportação não encontrada.")
+        self._require_file(row)
         return self._view_for_row(row)
 
     def run_export_job(

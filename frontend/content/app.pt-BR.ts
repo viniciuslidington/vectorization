@@ -33,6 +33,8 @@ export const appCopy = {
     title: "Projetos",
     subtitle: "Organize seus documentos enviados, revisões e logos aprovados",
     newProject: "Novo projeto",
+    loadMore: "Carregar mais projetos",
+    loadMoreError: "Não foi possível carregar mais projetos. Tente novamente.",
     emptyTitle: "Nenhum projeto encontrado",
     emptyFiltered: "Nenhum projeto corresponde à sua busca.",
     emptyDescription: "Ao enviar um arquivo na página inicial, um projeto é criado automaticamente para guardar suas versões.",

@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -432,6 +434,90 @@ def test_projects_documents_selections_assets_and_export_lifecycle(
         del_p = client.delete(f"/v2/projects/{p_ids[1]}", headers=_mut_headers(csrf))
         assert del_p.status_code == 204
         assert client.get(f"/v2/projects/{p_ids[1]}").status_code == 404
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_overlapping_completions_of_one_upload_create_one_document(
+    isolated_db: str, tmp_path: Path
+) -> None:
+    clock = FrozenClock(datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC))
+    mail_dir = tmp_path / "mail"
+    blobs = MemoryBlobStore(
+        clock=clock, signing_secret=b"test-sign-secret-32-bytes-000002"
+    )
+    app = create_app(
+        settings=_make_settings(isolated_db, mail_dir), clock=clock, blob_store=blobs
+    )
+    client, uid, csrf = _signup_client(
+        app, mail_dir, "overlap@example.com", clock=clock
+    )
+    service = app.state.library_service
+    user = User(id=uid, email_verified=True, token_version=0)
+    pdf_bytes = _four_logos_pdf()
+    real_get = blobs.get
+    try:
+        project = client.post(
+            "/v2/projects", json={"name": "Envios"}, headers=_mut_headers(csrf)
+        ).json()
+
+        def start_upload() -> UUID:
+            upload = client.post(
+                "/v2/uploads",
+                json={
+                    "project_id": project["id"],
+                    "size": len(pdf_bytes),
+                    "sha256": hashlib.sha256(pdf_bytes).hexdigest(),
+                    "filename": "a.pdf",
+                },
+                headers=_mut_headers(csrf),
+            ).json()
+            put = client.put(
+                upload["url"], content=pdf_bytes, headers=upload["headers"]
+            )
+            assert put.status_code == 200
+            return UUID(upload["upload_id"])
+
+        def complete(upload_id: UUID) -> UUID:
+            return service.complete_presigned_upload(user=user, upload_id=upload_id).id
+
+        # Both requests read the file before either creates the document
+        both_reading = threading.Barrier(2, timeout=10)
+
+        def get_together(key: str) -> bytes:
+            data = real_get(key)
+            both_reading.wait()
+            return data
+
+        upload_id = start_upload()
+        blobs.get = get_together  # type: ignore[method-assign]
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(complete, (upload_id, upload_id))
+        assert first == second
+
+        # One request finishes, and deletes the file, just before the other reads it
+        def get_too_late(key: str) -> bytes:
+            blobs.get = real_get  # type: ignore[method-assign]
+            finished.append(complete(late_id))
+            return real_get(key)
+
+        blobs.get = real_get  # type: ignore[method-assign]
+        late_id = start_upload()
+        finished: list[UUID] = []
+        blobs.get = get_too_late  # type: ignore[method-assign]
+        assert complete(late_id) == finished[0]
+
+        with psycopg.connect(isolated_db) as conn:
+            documents = {
+                row[0] for row in conn.execute("SELECT id FROM documents").fetchall()
+            }
+            usage = conn.execute(
+                "SELECT count(*) FROM usage_events WHERE kind = 'document_uploaded'"
+            ).fetchone()
+        assert documents == {first, finished[0]}
+        assert usage == (2,)
+        stored = {key.split("/")[3] for key in blobs.list_prefix(f"u/{uid}/d/")}
+        assert stored == {str(document_id) for document_id in documents}
     finally:
         client.__exit__(None, None, None)
 

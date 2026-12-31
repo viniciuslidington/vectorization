@@ -1,5 +1,6 @@
 "use client";
 
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
@@ -23,7 +24,7 @@ import { V2ApiError } from "../../../lib/api/client";
 import {
   useCreateProject,
   useDeleteProject,
-  useProjects,
+  useProjectPages,
   useRenameProject,
 } from "../../../lib/api/hooks";
 import type { ProjectSummary } from "../../../lib/api/types";
@@ -36,7 +37,7 @@ function ProjetosContent() {
   const [searchInput, setSearchInput] = useState(query);
   const { showToast } = useToast();
 
-  const projects = useProjects({ q: query || undefined, limit: 48 });
+  const projects = useProjectPages({ q: query || undefined, limit: 48 });
   const createProject = useCreateProject();
   const renameProject = useRenameProject();
   const deleteProject = useDeleteProject();
@@ -118,7 +119,9 @@ function ProjetosContent() {
     });
   }
 
-  const visibleItems = (projects.data?.items ?? []).filter((item) => !deletedIds.has(item.id));
+  const visibleItems = (projects.data?.pages.flatMap((page) => page.items) ?? []).filter(
+    (item) => !deletedIds.has(item.id),
+  );
 
   return (
     <div className="ui-stack">
@@ -188,6 +191,21 @@ function ProjetosContent() {
           }
         />
       )}
+
+      {projects.isFetchNextPageError ? (
+        <Alert severity="error">{appCopy.projects.loadMoreError}</Alert>
+      ) : null}
+      {projects.hasNextPage ? (
+        <Button
+          type="button"
+          variant="outlined"
+          loading={projects.isFetchingNextPage}
+          onClick={() => void projects.fetchNextPage()}
+          sx={{ justifySelf: "center" }}
+        >
+          {appCopy.projects.loadMore}
+        </Button>
+      ) : null}
 
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} fullWidth maxWidth="xs">
         <form onSubmit={(event) => void handleCreateSubmit(event)}>

@@ -1185,6 +1185,41 @@ def test_dlv_exports_sync_async_cache_dedup_limits_and_isolation(
         clock.advance(8 * 24 * 3600)
         assert worker.delivery.purge_expired_cache() >= 1
 
+        # The records remain, but no longer offer a file that is gone
+        user_a = User(id=uid_a, email_verified=True, token_version=0)
+        with psycopg.connect(isolated_db) as conn:
+            batch_row = conn.execute(
+                "SELECT id FROM exports WHERE idempotency_key = 'batch-pdf-1'"
+            ).fetchone()
+        assert batch_row is not None
+        delivery = app.state.delivery_service  # type: ignore[attr-defined]
+        batch_request = ExportCreateRequest.model_validate(
+            {
+                "job_id": job_a,
+                "format": "pdf",
+                "layout": {"width_mm": 210, "height_mm": 297, "margin_mm": 10},
+            }
+        )
+        with pytest.raises(AppError) as expired:
+            delivery.get_export(user=user_a, export_id=batch_row[0])
+        assert (expired.value.status, expired.value.code) == (410, "EXPORT_EXPIRED")
+        with pytest.raises(AppError) as expired:
+            delivery.create_export(
+                user=user_a, request=batch_request, idempotency_key="batch-pdf-1"
+            )
+        assert expired.value.code == "EXPORT_EXPIRED"
+
+        # Exporting again brings the file back for both records
+        again, _ = delivery.create_export(
+            user=user_a, request=batch_request, idempotency_key="batch-pdf-2"
+        )
+        while worker.processing_worker.tick():
+            pass
+        for export_id in (again.export_id, batch_row[0]):
+            view = delivery.get_export(user=user_a, export_id=export_id)
+            assert view.status == "completed"
+            assert view.download_url is not None
+
         # 11. /v2/metrics & /metrics exposition without PII
         for path in ("/v2/metrics", "/metrics"):
             m_resp = client_a.get(path)

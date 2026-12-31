@@ -66,6 +66,20 @@ export function useProjects(params?: { q?: string; cursor?: string; limit?: numb
   });
 }
 
+export function useProjectPages(params: { q?: string; limit: number }) {
+  return useInfiniteQuery({
+    queryKey: ["v2", "projects", "pages", params],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }): Promise<Paginated<ProjectSummary>> => {
+      const result = await apiClient.GET("/v2/projects", {
+        params: { query: { ...params, cursor: pageParam } },
+      });
+      return unwrapApiResult(result);
+    },
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+}
+
 export function useProject(id: string | null, options?: { enabled?: boolean }) {
   return useQuery<ProjectDetail>({
     queryKey: ["v2", "project", id],

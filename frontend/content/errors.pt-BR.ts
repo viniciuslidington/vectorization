@@ -75,6 +75,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   IDEMPOTENCY_CONFLICT: "Esta operação já foi enviada com outros parâmetros.",
   WORKER_LOST: "O processamento foi interrompido por uma falha temporária. Tente novamente.",
   EXPORT_FAILED: "Não foi possível gerar o arquivo de exportação. Tente novamente.",
+  EXPORT_EXPIRED: "O arquivo desta exportação expirou. Exporte novamente.",
   EXPORT_IN_PROGRESS: "A exportação ainda está em andamento. Aguarde alguns instantes.",
   PRINT_FAILED: "Não foi possível gerar o arquivo para impressão.",
   OUTLINE_FAILED: "Não foi possível preparar o contorno. Tente novamente ou selecione Sem contorno.",
