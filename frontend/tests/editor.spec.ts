@@ -413,3 +413,28 @@ test("15. shows the 64-region limit message and passes Axe on /app/editor", asyn
   const serious = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(serious, "Axe violations on /app/editor").toEqual([]);
 });
+
+test("16. starts clean after sending an archived document again from its results link", async ({ page }) => {
+  test.setTimeout(60_000);
+  await authenticateFreshUser(page, "c");
+  const original = await openFixture(page, opaqueRaster, "logo-opaco.png", "image/png");
+  await page.getByRole("button", { name: "Vetorizar" }).click();
+  await expect(page.getByRole("region", { name: "Resultados" })).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/job=/);
+
+  await page.route(`**/v2/documents/${original.id}`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), status: "archived" } });
+  });
+  await page.reload();
+  await expect(page.getByText("Arquivado", { exact: true })).toBeVisible();
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByLabel("Escolher arquivo", { exact: true }).click();
+  await (await chooser).setFiles({ name: "novo.pdf", mimeType: "application/pdf", buffer: pdf });
+
+  await expect(page.getByRole("img", { name: "Prévia da página 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vetorizar" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Resultados" })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/job=/);
+});

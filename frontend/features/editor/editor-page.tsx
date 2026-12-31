@@ -51,21 +51,24 @@ function toBox(bbox: number[]): Box {
   return [bbox[0] ?? 0, bbox[1] ?? 0, bbox[2] ?? 1, bbox[3] ?? 1];
 }
 
+/** Starts from a clean state for each document, so nothing of the previous one is carried over. */
 export function EditorPage() {
+  const docId = useSearchParams().get("doc")?.trim() || null;
+  return <EditorWorkspace key={docId ?? "upload"} docId={docId} />;
+}
+
+function EditorWorkspace({ docId }: { docId: string | null }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
   const { isAdvanced, setMode } = useEditorMode();
 
-  const docId = searchParams.get("doc")?.trim() || null;
   const jobIdFromUrl = searchParams.get("job")?.trim() || null;
   const regionParam = searchParams.get("regiao")?.trim() || null;
 
   const [activeJobId, setActiveJobId] = useState<string | null>(jobIdFromUrl);
   useEffect(() => {
-    if (jobIdFromUrl) {
-      setActiveJobId(jobIdFromUrl);
-    }
+    setActiveJobId(jobIdFromUrl);
   }, [jobIdFromUrl]);
   const jobId = activeJobId;
 

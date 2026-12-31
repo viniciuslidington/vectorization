@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { appCopy } from "../../content/app.pt-BR";
+import { useDeletedProjectIds } from "../../features/app/pending-project-deletions";
+import { resolveApiMediaUrl } from "../../features/editor/media-url";
 import { V2ApiError } from "../../lib/api/client";
 import { useProjects, useUploadDocument, useUsage } from "../../lib/api/hooks";
 import { EmptyState, FileDropzone, PageHeader, ProjectCard, UsageMeter, useToast } from "../../ui";
@@ -40,6 +42,7 @@ export default function AppHomePage() {
   const router = useRouter();
   const { showToast } = useToast();
   const projects = useProjects({ limit: 6 });
+  const deletedIds = useDeletedProjectIds();
   const usage = useUsage();
   const uploadDocument = useUploadDocument();
   const [uploadError, setUploadError] = useState("");
@@ -67,7 +70,7 @@ export default function AppHomePage() {
     }
   }
 
-  const recentItems = projects.data?.items ?? [];
+  const recentItems = (projects.data?.items ?? []).filter((item) => !deletedIds.has(item.id));
   const storageUsedMiB = Math.round(((usage.data?.storage_bytes_used ?? 0) / (1024 * 1024)) * 10) / 10;
   const storageLimitMiB = Math.max(1, Math.round((usage.data?.storage_bytes_limit ?? 200 * 1024 * 1024) / (1024 * 1024)));
 
@@ -128,7 +131,7 @@ export default function AppHomePage() {
                 documentCount={project.document_count}
                 assetCount={project.asset_count}
                 updatedAt={project.updated_at}
-                thumbnailUrl={project.thumbnail_url}
+                thumbnailUrl={resolveApiMediaUrl(project.thumbnail_url)}
               />
             ))}
           </div>

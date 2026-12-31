@@ -10,8 +10,15 @@ import TextField from "@mui/material/TextField";
 import { FolderOpenIcon, PlusIcon } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { appCopy } from "../../../content/app.pt-BR";
+import {
+  PROJECT_DELETION_DELAY_MS,
+  scheduleProjectDeletion,
+  undoProjectDeletion,
+  useDeletedProjectIds,
+} from "../../../features/app/pending-project-deletions";
+import { resolveApiMediaUrl } from "../../../features/editor/media-url";
 import { V2ApiError } from "../../../lib/api/client";
 import {
   useCreateProject,
@@ -39,22 +46,11 @@ function ProjetosContent() {
   const [renameTarget, setRenameTarget] = useState<ProjectSummary | null>(null);
   const [renameValue, setRenameValue] = useState("");
 
-  const [pendingDeletes, setPendingDeletes] = useState<Record<string, boolean>>({});
-  const deleteTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const deletedIds = useDeletedProjectIds();
 
   useEffect(() => {
     setSearchInput(query);
   }, [query]);
-
-  useEffect(() => {
-    const timers = deleteTimers.current;
-    return () => {
-      for (const timer of timers.values()) {
-        clearTimeout(timer);
-      }
-      timers.clear();
-    };
-  }, []);
 
   function handleSearchSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -97,51 +93,32 @@ function ProjetosContent() {
   }
 
   function scheduleDelete(project: ProjectSummary) {
-    setPendingDeletes((prev) => ({ ...prev, [project.id]: true }));
-    const existing = deleteTimers.current.get(project.id);
-    if (existing) clearTimeout(existing);
-
-    const timer = setTimeout(() => {
-      deleteTimers.current.delete(project.id);
-      void deleteProject
-        .mutateAsync(project.id)
-        .catch((cause) => {
-          setPendingDeletes((prev) => {
-            const next = { ...prev };
-            delete next[project.id];
-            return next;
-          });
-          showToast({
-            message: cause instanceof V2ApiError ? cause.message : "Não foi possível excluir o projeto.",
-            severity: "error",
-          });
-        });
-    }, 10_000);
-
-    deleteTimers.current.set(project.id, timer);
+    scheduleProjectDeletion(
+      project.id,
+      () => deleteProject.mutateAsync(project.id),
+      (cause) =>
+        showToast({
+          message: cause instanceof V2ApiError ? cause.message : "Não foi possível excluir o projeto.",
+          severity: "error",
+        }),
+    );
 
     showToast({
       message: `Projeto "${project.name}" excluído.`,
       severity: "info",
-      durationMs: 10_000,
+      durationMs: PROJECT_DELETION_DELAY_MS,
       actionLabel: "Desfazer",
       onAction: () => {
-        const active = deleteTimers.current.get(project.id);
-        if (active) {
-          clearTimeout(active);
-          deleteTimers.current.delete(project.id);
+        if (undoProjectDeletion(project.id)) {
+          showToast({ message: `Exclusão de "${project.name}" desfeita.`, severity: "success" });
+        } else {
+          showToast({ message: `"${project.name}" já foi excluído.`, severity: "warning" });
         }
-        setPendingDeletes((prev) => {
-          const next = { ...prev };
-          delete next[project.id];
-          return next;
-        });
-        showToast({ message: `Exclusão de "${project.name}" desfeita.`, severity: "success" });
       },
     });
   }
 
-  const visibleItems = (projects.data?.items ?? []).filter((item) => !pendingDeletes[item.id]);
+  const visibleItems = (projects.data?.items ?? []).filter((item) => !deletedIds.has(item.id));
 
   return (
     <div className="ui-stack">
@@ -190,7 +167,7 @@ function ProjetosContent() {
               documentCount={project.document_count}
               assetCount={project.asset_count}
               updatedAt={project.updated_at}
-              thumbnailUrl={project.thumbnail_url}
+              thumbnailUrl={resolveApiMediaUrl(project.thumbnail_url)}
               onRename={() => {
                 setRenameTarget(project);
                 setRenameValue(project.name);

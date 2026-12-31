@@ -132,3 +132,52 @@ test("loads every page of the saved-logo library", async ({ page }) => {
   await expect(loadMore).toBeHidden();
   await assertNoSeriousA11yViolations(page, "/app/logos with 30 logos");
 });
+
+test("keeps an announced project deletion, and its undo, after leaving the page", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signUpViaUi(page, stack.origin, `delete-${randomUUID()}@grafica.example`, "senha-segura-10", "Ana Gráfica");
+  const nav = page.getByRole("navigation").first();
+  const openProjects = () => nav.getByRole("link", { name: "Projetos", exact: true }).click();
+  const goHome = async () => {
+    await nav.getByRole("link", { name: "Início", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+  };
+  const remove = async (name: string) => {
+    await page.getByRole("button", { name: `Ações de ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Excluir" }).click();
+  };
+  const project = (name: string) => page.getByRole("link", { name, exact: true });
+
+  await openProjects();
+  for (const name of ["Alfa", "Beta"]) {
+    await page.getByRole("button", { name: "Novo projeto" }).click();
+    await page.getByLabel("Nome do projeto").fill(name);
+    await page.getByRole("button", { name: "Criar", exact: true }).click();
+    await expect(project(name)).toBeVisible();
+  }
+
+  // Undo still works from another page
+  await remove("Alfa");
+  await goHome();
+  await expect(project("Beta")).toBeVisible();
+  await expect(project("Alfa")).toBeHidden();
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(project("Alfa")).toBeVisible();
+
+  // Without undo, the deletion is sent from another page
+  await openProjects();
+  const sent = page.waitForResponse((res) => res.request().method() === "DELETE", { timeout: 15_000 });
+  await remove("Alfa");
+  await goHome();
+  expect((await sent).ok()).toBe(true);
+  await openProjects();
+  await expect(project("Beta")).toBeVisible();
+  await expect(project("Alfa")).toBeHidden();
+
+  // Closing or reloading the tab sends it at once
+  await remove("Beta");
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Nenhum projeto")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+});

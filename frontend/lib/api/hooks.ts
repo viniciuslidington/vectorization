@@ -115,6 +115,8 @@ export function useDeleteProject() {
     mutationFn: async (projectId) => {
       const result = await apiClient.DELETE("/v2/projects/{project_id}", {
         params: { path: { project_id: projectId } },
+        // Lets a deletion sent while the tab closes finish.
+        keepalive: true,
       });
       unwrapApiResult(result);
     },
